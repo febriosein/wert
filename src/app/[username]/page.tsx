@@ -12,14 +12,15 @@ import {
   List,
   Download,
   Trash2,
-  UploadCloud,
   Smartphone,
   FileUp,
+  Copy,
+  Check,
 } from "lucide-react";
 import { Navbar, PrivacyNote } from "@/components/Navbar";
 import { Button, IconButton } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import { Dropzone, UploadQueue } from "@/components/Dropzone";
+import { Dropzone, SheetFan, UploadQueue } from "@/components/Dropzone";
 import { FileCard, FileRow, type FileActions } from "@/components/FileCard";
 import { QrDialog, QrPanel } from "@/components/Qr";
 import { PreviewDialog } from "@/components/PreviewDialog";
@@ -61,6 +62,9 @@ export default function UserDashboardPage({ params }: PageProps) {
   const [view, changeView] = usePreference<"list" | "grid">("wert-view", "list");
   const [selected, setSelected] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
+  // Items that just appeared (own upload or from the phone) get a short highlight.
+  const [freshIds, setFreshIds] = useState<Set<string>>(() => new Set());
+  const [addressCopied, setAddressCopied] = useState(false);
 
   const searchRef = useRef<HTMLInputElement>(null);
   const pickerRef = useRef<HTMLInputElement>(null);
@@ -90,11 +94,24 @@ export default function UserDashboardPage({ params }: PageProps) {
       const data = await res.json();
       const fresh: FileItem[] = data.files || [];
 
-      // Announce files that arrived from elsewhere (e.g. the phone via QR)
-      if (knownIds.current && Date.now() - lastOwnUpload.current > 8000) {
+      if (knownIds.current) {
         const arrived = fresh.filter((f) => !knownIds.current!.has(f.id));
-        if (arrived.length === 1) toast.success("Item baru masuk", { description: arrived[0].display_name });
-        else if (arrived.length > 1) toast.success(`${arrived.length} item baru masuk`);
+        if (arrived.length > 0) {
+          const ids = arrived.map((f) => f.id);
+          setFreshIds((prev) => new Set([...prev, ...ids]));
+          window.setTimeout(() => {
+            setFreshIds((prev) => {
+              const next = new Set(prev);
+              ids.forEach((id) => next.delete(id));
+              return next;
+            });
+          }, 1700);
+        }
+        // Announce files that arrived from elsewhere (e.g. the phone via QR)
+        if (Date.now() - lastOwnUpload.current > 8000) {
+          if (arrived.length === 1) toast.success("Item baru masuk", { description: arrived[0].display_name });
+          else if (arrived.length > 1) toast.success(`${arrived.length} item baru masuk`);
+        }
       }
       knownIds.current = new Set(fresh.map((f) => f.id));
       commit(fresh);
@@ -247,6 +264,16 @@ export default function UserDashboardPage({ params }: PageProps) {
     });
   };
 
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/${username}`);
+      setAddressCopied(true);
+      window.setTimeout(() => setAddressCopied(false), 2000);
+    } catch {
+      toast.error("Tidak bisa menyalin otomatis", { description: `Alamatnya: wert.web.id/${username}` });
+    }
+  };
+
   const toggleSelect = (id: string) =>
     setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
@@ -275,7 +302,34 @@ export default function UserDashboardPage({ params }: PageProps) {
         {/* Header */}
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <h1 className="font-display text-[2rem] font-bold leading-tight tracking-[-0.03em] sm:text-[2.5rem]">File tugasmu</h1>
+            <button
+              type="button"
+              onClick={copyAddress}
+              className="pressable group inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-surface py-1 pl-3.5 pr-1 text-sm shadow-xs hover:border-border-strong/40"
+              aria-label={`Salin alamat wert.web.id/${username}`}
+            >
+              <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden />
+              <span className="truncate">
+                <span className="text-muted-foreground">wert.web.id/</span>
+                <span className="font-semibold">{username}</span>
+              </span>
+              <span
+                className={cn(
+                  "inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition-colors [&_svg]:size-3.5",
+                  addressCopied
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-surface-muted text-muted-foreground group-hover:bg-brand-subtle group-hover:text-brand-subtle-foreground"
+                )}
+                aria-hidden
+              >
+                {addressCopied ? <Check /> : <Copy />}
+                {addressCopied ? "Tersalin" : "Salin"}
+              </span>
+            </button>
+            <span aria-live="polite" className="sr-only">
+              {addressCopied ? "Alamat halaman tersalin" : ""}
+            </span>
+            <h1 className="mt-3 font-display text-[2rem] font-bold leading-tight tracking-[-0.03em] sm:text-[2.5rem]">File tugasmu</h1>
             {loading ? (
               <div className="mt-2 h-4 w-52 animate-pulse rounded bg-surface-sunken" />
             ) : isEmpty ? (
@@ -486,6 +540,7 @@ export default function UserDashboardPage({ params }: PageProps) {
                   <FileRow
                     key={file.id}
                     file={file}
+                    fresh={freshIds.has(file.id)}
                     selected={selected.includes(file.id)}
                     selectionMode={selected.length > 0}
                     onToggleSelect={toggleSelect}
@@ -499,6 +554,7 @@ export default function UserDashboardPage({ params }: PageProps) {
                   <FileCard
                     key={file.id}
                     file={file}
+                    fresh={freshIds.has(file.id)}
                     selected={selected.includes(file.id)}
                     selectionMode={selected.length > 0}
                     onToggleSelect={toggleSelect}
@@ -568,10 +624,8 @@ export default function UserDashboardPage({ params }: PageProps) {
           }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-background/85 p-6 backdrop-blur-sm animate-fade-in"
         >
-          <div className="pointer-events-none flex flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-ring bg-surface px-12 py-10 text-center shadow-lg">
-            <span className="grid size-14 place-items-center rounded-2xl bg-primary text-primary-foreground">
-              <UploadCloud className="size-7" aria-hidden />
-            </span>
+          <div className="pointer-events-none flex flex-col items-center gap-4 rounded-3xl border-2 border-dashed border-ring bg-surface px-12 py-10 text-center shadow-lg animate-pop-in">
+            <SheetFan open />
             <p className="font-display text-2xl font-bold">Lepaskan untuk mengunggah</p>
             <p className="text-sm text-muted-foreground">File langsung masuk ke halaman @{username}.</p>
           </div>

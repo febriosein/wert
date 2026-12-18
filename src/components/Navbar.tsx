@@ -1,10 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { usePreference, useThemeValue } from "@/hooks/useClientStore";
-import { LogOut, Moon, Sun, Settings, HelpCircle, Wrench, ChevronDown, ShieldCheck } from "lucide-react";
+import {
+  LogOut,
+  Moon,
+  Sun,
+  Settings,
+  HelpCircle,
+  Wrench,
+  ChevronDown,
+  ShieldCheck,
+  ArrowRight,
+  PlayCircle,
+} from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Button, IconButton, buttonClasses } from "@/components/ui/button";
 import { Menu } from "@/components/ui/menu";
@@ -31,6 +42,40 @@ export function Navbar({ username: usernameProp, rememberUser }: NavbarProps) {
   const username = usernameProp ?? (rememberUser && remembered ? remembered : undefined);
   const [theme, toggleTheme] = useTheme();
   const [leaving, setLeaving] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [showCta, setShowCta] = useState(false);
+  const isHome = pathname === "/" && !username;
+
+  // Border appears only once the page scrolls under the header.
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    const raf = requestAnimationFrame(onScroll);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  // On the homepage, offer a shortcut back to the name field once it scrolls out of view.
+  useEffect(() => {
+    if (!isHome) return;
+    const input = document.getElementById("room-input");
+    if (!input || !("IntersectionObserver" in window)) return;
+    const io = new IntersectionObserver(([entry]) => setShowCta(!entry.isIntersecting), {
+      rootMargin: "-64px 0px 0px 0px",
+    });
+    io.observe(input);
+    return () => io.disconnect();
+  }, [isHome]);
+
+  const focusEntry = () => {
+    const input = document.getElementById("room-input") as HTMLInputElement | null;
+    if (!input) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    input.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+    window.setTimeout(() => input.focus({ preventScroll: true }), reduce ? 0 : 350);
+  };
 
   const handleLogout = async () => {
     setLeaving(true);
@@ -57,11 +102,28 @@ export function Navbar({ username: usernameProp, rememberUser }: NavbarProps) {
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-border bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/75">
+    <header
+      className={cn(
+        "sticky top-0 z-40 w-full border-b bg-background/85 backdrop-blur-md transition-[border-color,background-color] duration-200 supports-[backdrop-filter]:bg-background/75",
+        scrolled ? "border-border" : "border-transparent"
+      )}
+    >
       <div className="mx-auto flex h-16 max-w-[1120px] items-center justify-between gap-3 px-4 sm:px-6">
         <Logo href={username ? `/${username}` : "/"} compact />
 
         <nav aria-label="Navigasi utama" className="flex items-center gap-1 sm:gap-1.5">
+          {isHome && (
+            <a
+              href="#cara-kerja"
+              className={cn(
+                buttonClasses({ variant: "ghost", size: "sm" }),
+                "text-muted-foreground hover:text-foreground max-md:hidden"
+              )}
+            >
+              <PlayCircle aria-hidden />
+              Cara kerja
+            </a>
+          )}
           {navLink("/alat", "Alat PDF", Wrench)}
 
           {username ? (
@@ -122,6 +184,13 @@ export function Navbar({ username: usernameProp, rememberUser }: NavbarProps) {
               >
                 {theme === "dark" ? <Sun /> : <Moon />}
               </IconButton>
+              {isHome && showCta && (
+                <Button variant="primary" size="sm" onClick={focusEntry} className="ml-1 animate-pop-in">
+                  <span className="max-[400px]:hidden">Buka halamanku</span>
+                  <span className="min-[401px]:hidden">Mulai</span>
+                  <ArrowRight aria-hidden />
+                </Button>
+              )}
             </>
           )}
         </nav>

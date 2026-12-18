@@ -27,6 +27,8 @@
   --primary-hover: #15ae6f;
   --primary-foreground: #072918;
   --primary-strong: #0d7d4e;
+  /* Bottom edge of the raised "keycap" primary button */
+  --primary-edge: #0e8a55;
   --brand-text: #0d7d4e;
   --brand-subtle: #e4faec;
   --brand-subtle-hover: #d2f5df;
@@ -70,6 +72,11 @@
 
   --overlay: rgb(14 22 17 / 0.5);
   --shadow-color: 20 36 27;
+
+  /* Printed paper in illustrations stays paper-coloured in both themes */
+  --paper: #ffffff;
+  --paper-ink: #1d2620;
+  --device: #27302b;
 }
 
 .dark {
@@ -90,6 +97,7 @@
   --primary-hover: #4bdb98;
   --primary-foreground: #072918;
   --primary-strong: #30d088;
+  --primary-edge: #168a57;
   --brand-text: #58da98;
   --brand-subtle: rgb(48 208 136 / 0.12);
   --brand-subtle-hover: rgb(48 208 136 / 0.18);
@@ -132,6 +140,10 @@
 
   --overlay: rgb(0 0 0 / 0.6);
   --shadow-color: 0 0 0;
+
+  --paper: #eeeae0;
+  --paper-ink: #1d2620;
+  --device: #3a4640;
 }
 
 /* ------------------------------------------------------------------
@@ -154,6 +166,7 @@
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-strong: var(--primary-strong);
+  --color-primary-edge: var(--primary-edge);
   --color-brand-text: var(--brand-text);
   --color-brand-subtle: var(--brand-subtle);
   --color-brand-subtle-hover: var(--brand-subtle-hover);
@@ -195,6 +208,9 @@
   --color-ft-link-text: var(--ft-link-text);
 
   --color-overlay: var(--overlay);
+  --color-paper: var(--paper);
+  --color-paper-ink: var(--paper-ink);
+  --color-device: var(--device);
 
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: var(--font-bricolage), var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
@@ -228,6 +244,62 @@
   --animate-pop-in: pop-in 160ms var(--ease-out) both;
   --animate-toast-in: toast-in 320ms var(--ease-out) both;
   --animate-rise-in: rise-in 260ms var(--ease-out) both;
+  --animate-sheet-drop: sheet-drop 480ms var(--ease-out) both;
+  --animate-print-out: print-out 1100ms var(--ease-out) both;
+  --animate-slide-in-right: slide-in-right 320ms var(--ease-out) both;
+  --animate-arrive: arrive 1600ms var(--ease-out) both;
+  --animate-fly-in: fly-in 900ms var(--ease-in-out) both;
+  --animate-scan: scan 1400ms var(--ease-in-out) both;
+
+  @keyframes sheet-drop {
+    from { opacity: 0; transform: translateY(-18px) rotate(-4deg) scale(0.97); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes print-out {
+    from { transform: translateY(-101%); }
+    to { transform: none; }
+  }
+  @keyframes slide-in-right {
+    from { opacity: 0; transform: translateX(14px); }
+    to { opacity: 1; transform: none; }
+  }
+  /* A newly arrived file row: rises in and glows briefly in brand tint */
+  @keyframes arrive {
+    0% { opacity: 0; transform: translateY(8px); background-color: var(--brand-subtle); }
+    20% { opacity: 1; transform: none; }
+    100% { background-color: transparent; }
+  }
+  /* A sheet travelling from the phone into the browser window (demo) */
+  @keyframes fly-in {
+    0% { opacity: 0; transform: translate(var(--fly-from-x, -120px), var(--fly-from-y, 30px)) rotate(-14deg) scale(0.85); }
+    15% { opacity: 1; }
+    80% { opacity: 1; transform: none; }
+    100% { opacity: 0; transform: scale(0.7); }
+  }
+  /* A key pressed once (demo "Cetak" button) */
+  @keyframes key-press {
+    0%, 100% { transform: none; box-shadow: 0 3px 0 0 var(--primary-edge); }
+    50% { transform: translateY(2px); box-shadow: 0 1px 0 0 var(--primary-edge); }
+  }
+  @keyframes scan {
+    from { transform: translateY(0); opacity: 1; }
+    to { transform: translateY(var(--scan-distance, 96px)); opacity: 0.2; }
+  }
+  @keyframes demo-progress {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+  @keyframes caret {
+    50% { opacity: 0; }
+  }
+  @keyframes type-in {
+    from { clip-path: inset(0 100% 0 0); }
+    to { clip-path: inset(0 0 0 0); }
+  }
+  @keyframes reveal-up {
+    from { opacity: 0; transform: translateY(28px); }
+    to { opacity: 1; transform: none; }
+  }
 
   @keyframes fade-in {
     from { opacity: 0; }
@@ -313,6 +385,52 @@
   }
 }
 
+/* Primary "keycap": a flat key with a solid bottom edge that sinks when pressed.
+   Transform is owned here (not by `pressable`) so the two never fight. */
+@utility keycap {
+  box-shadow: 0 3px 0 0 var(--primary-edge);
+  transition-property: transform, background-color, box-shadow, color;
+  transition-duration: 140ms;
+  transition-timing-function: var(--ease-out);
+  @media (hover: hover) {
+    &:hover:not(:disabled):not([aria-disabled="true"]) {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 0 0 var(--primary-edge);
+    }
+  }
+  &:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 0 var(--primary-edge);
+  }
+  &:disabled {
+    box-shadow: none;
+  }
+}
+
+/* Dotted "graph paper" background, faded toward the edges */
+@utility bg-dots {
+  background-image: radial-gradient(circle at 1px 1px, rgb(var(--shadow-color) / 0.13) 1px, transparent 0);
+  background-size: 22px 22px;
+  .dark & {
+    background-image: radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.07) 1px, transparent 0);
+  }
+}
+
+@utility fade-edges {
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 30%, transparent 75%);
+}
+
+/* Paper sheet with faint ruled lines, used in illustrations */
+@utility paper-lines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 9px,
+    rgb(20 36 27 / 0.08) 9px,
+    rgb(20 36 27 / 0.08) 10px
+  );
+}
+
 /* Highlighter swipe — the one yellow accent, used sparingly */
 @utility marker {
   background-image: linear-gradient(
@@ -325,11 +443,61 @@
   background-size: 100% 0.42em;
   background-position: 0 88%;
   background-repeat: no-repeat;
+  /* On dark, a thin solid stroke under the words keeps the light text fully readable. */
+  .dark & {
+    background-size: 100% 0.12em;
+    background-position: 0 96%;
+  }
 }
 
 /* View transitions: keep the page clickable while animating */
 ::view-transition {
   pointer-events: none;
+}
+
+/* Scroll reveal — pure CSS (scroll-driven animations). Browsers without support,
+   and anyone who prefers reduced motion, simply see the content in place. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal {
+      animation: reveal-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
+  }
+}
+
+/* Smoothly opening <details> (FAQ). Falls back to the instant toggle elsewhere. */
+@supports (interpolate-size: allow-keywords) {
+  :root {
+    interpolate-size: allow-keywords;
+  }
+  details.smooth::details-content {
+    block-size: 0;
+    overflow-y: clip;
+    transition:
+      block-size 280ms var(--ease-out),
+      content-visibility 280ms allow-discrete;
+  }
+  details.smooth[open]::details-content {
+    block-size: auto;
+  }
+}
+
+/* Demo stage: progress bars and typed text (see landing/DemoStage.tsx) */
+.demo-progress {
+  transform-origin: left center;
+  animation: demo-progress var(--demo-duration, 5s) linear both;
+}
+.demo-caret {
+  animation: caret 1s steps(1) infinite;
+}
+.demo-type {
+  animation: type-in 1.1s steps(var(--type-steps, 12)) 0.35s both;
+}
+.demo-press {
+  box-shadow: 0 3px 0 0 var(--primary-edge);
+  animation: key-press 380ms var(--ease-out) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -338,11 +506,25 @@
   .animate-sheet-in,
   .animate-pop-in,
   .animate-toast-in,
-  .animate-rise-in {
+  .animate-rise-in,
+  .animate-sheet-drop,
+  .animate-print-out,
+  .animate-slide-in-right,
+  .animate-arrive,
+  .animate-fly-in {
     animation-name: fade-in !important;
   }
-  .pressable:active:not(:disabled) {
-    transform: none;
+  .animate-scan,
+  .demo-caret,
+  .demo-type,
+  .demo-press,
+  .demo-progress {
+    animation: none !important;
+  }
+  .pressable:active:not(:disabled),
+  .keycap:hover,
+  .keycap:active:not(:disabled) {
+    transform: none !important;
   }
   html {
     scroll-behavior: auto;

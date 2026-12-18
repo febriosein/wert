@@ -1,9 +1,11 @@
 import Link from "next/link";
-import { X, Check, Clock, KeyRound, UserRound, LogOut, Plus } from "lucide-react";
+import { LifeBuoy, Plus } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { SiteFooter } from "@/components/SiteFooter";
-import { HowItWorksSection } from "@/components/HowItWorksSection";
 import { HeroEntry } from "@/components/landing/HeroEntry";
+import { DemoStage } from "@/components/landing/DemoStage";
+import { TraceCompare } from "@/components/landing/TraceCompare";
+import { FeatureBento } from "@/components/landing/FeatureBento";
 import { FocusEntryButton } from "@/components/landing/FocusEntryButton";
 
 const FAQ = [
@@ -35,132 +37,60 @@ export default function HomePage() {
       <Navbar />
 
       <main className="flex-1">
-        <HeroEntry />
+        {/* Hero on a dotted "graph paper" backdrop */}
+        <div className="relative isolate overflow-x-clip">
+          <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-dots fade-edges" />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute right-[-10%] top-[-6rem] -z-10 size-[34rem] rounded-full bg-brand-subtle opacity-70 blur-3xl dark:opacity-40"
+          />
+          <HeroEntry />
+        </div>
 
-        {/* Problem → solution, told through the actual old routine */}
-        <section aria-labelledby="compare-title" className="border-y border-border bg-surface">
-          <div className="mx-auto grid max-w-[1120px] gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[0.8fr_1.2fr] lg:py-20">
-            <div>
-              <h2 id="compare-title" className="font-display text-3xl font-bold tracking-[-0.025em] sm:text-[2.5rem] sm:leading-[1.1]">
-                Komputer fotokopi bukan tempat untuk chat pribadimu
-              </h2>
-              <p className="mt-3 text-base leading-relaxed text-muted-foreground sm:text-[17px]">
-                Membuka WhatsApp Web di komputer umum berarti seluruh chat dan kontakmu ikut terbuka — dan sering lupa logout.
-              </p>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="rounded-2xl border border-border bg-background p-5">
-                <p className="text-sm font-semibold text-muted-foreground">Biasanya</p>
-                <ul className="mt-3 space-y-3 text-[15px]">
-                  {[
-                    "Scan QR WhatsApp di komputer toko",
-                    "Cari file di antara puluhan chat",
-                    "Unduh, buka, format Word bergeser",
-                    "File & chat tertinggal di komputer",
-                  ].map((t) => (
-                    <li key={t} className="flex gap-2.5">
-                      <X className="mt-0.5 size-[18px] shrink-0 text-danger-text" aria-hidden />
-                      <span>{t}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div className="rounded-2xl border border-primary/50 bg-brand-subtle p-5">
-                <p className="text-sm font-semibold text-brand-subtle-foreground">Dengan wert</p>
-                <ul className="mt-3 space-y-3 text-[15px]">
-                  {[
-                    "Ketik wert.web.id/namamu",
-                    "Semua file tugas langsung tampil",
-                    "Pratinjau dulu, lalu tekan Cetak",
-                    "Keluar — file hilang sendiri dalam 24 jam",
-                  ].map((t) => (
-                    <li key={t} className="flex gap-2.5">
-                      <Check className="mt-0.5 size-[18px] shrink-0 text-brand-text" aria-hidden />
-                      <span>{t}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </div>
-        </section>
+        <DemoStage />
 
-        <HowItWorksSection />
+        <TraceCompare />
 
-        {/* Privacy, stated plainly and without over-claiming */}
-        <section aria-labelledby="privacy-title" className="border-t border-border bg-surface">
-          <div className="mx-auto max-w-[1120px] px-4 py-16 sm:px-6 lg:py-20">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-              <h2 id="privacy-title" className="font-display text-3xl font-bold tracking-[-0.025em] sm:text-[2.5rem] sm:leading-[1.1]">
-                Dibuat untuk komputer umum
-              </h2>
-              <Link href="/privacy" className="text-sm font-semibold text-brand-text underline-offset-4 hover:underline">
-                Baca kebijakan privasi
-              </Link>
-            </div>
-            <dl className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
-              {[
-                {
-                  icon: UserRound,
-                  t: "Tanpa data pribadi",
-                  d: "Tidak ada email, nomor HP, atau kata sandi. Cukup nama halaman.",
-                },
-                {
-                  icon: Clock,
-                  t: "Hilang dalam 24 jam",
-                  d: "Setiap file punya hitung mundur. Bisa diperpanjang atau dimatikan per file.",
-                },
-                {
-                  icon: KeyRound,
-                  t: "PIN tidak disimpan mentah",
-                  d: "PIN 4 angka disimpan sebagai hash, dan dikunci sementara setelah beberapa kali salah.",
-                },
-                {
-                  icon: LogOut,
-                  t: "Keluar setelah cetak",
-                  d: "Setelah mencetak, kamu diingatkan untuk keluar. Sesi juga berakhir sendiri saat tidak dipakai.",
-                },
-              ].map(({ icon: Icon, t, d }) => (
-                <div key={t}>
-                  <dt className="flex items-center gap-2.5 font-semibold">
-                    <span className="grid size-9 place-items-center rounded-lg bg-brand-subtle text-brand-subtle-foreground">
-                      <Icon className="size-[18px]" aria-hidden />
-                    </span>
-                    {t}
-                  </dt>
-                  <dd className="mt-2.5 text-[15px] leading-relaxed text-muted-foreground">{d}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        </section>
+        <FeatureBento />
 
         {/* FAQ */}
-        <section aria-labelledby="faq-title" className="border-t border-border">
-          <div className="mx-auto grid max-w-[1120px] gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[0.8fr_1.2fr] lg:py-20">
-            <div>
-              <h2 id="faq-title" className="font-display text-3xl font-bold tracking-[-0.025em] sm:text-[2.5rem] sm:leading-[1.1]">
+        <section aria-labelledby="faq-title" className="border-t border-border bg-surface">
+          <div className="mx-auto grid max-w-[1120px] gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[0.8fr_1.2fr] lg:py-24">
+            <div className="reveal">
+              <p className="text-sm font-bold uppercase tracking-[0.12em] text-brand-text">Tanya jawab</p>
+              <h2
+                id="faq-title"
+                className="mt-2 font-display text-3xl font-bold tracking-[-0.025em] text-balance sm:text-[2.6rem] sm:leading-[1.08]"
+              >
                 Pertanyaan yang sering muncul
               </h2>
-              <p className="mt-3 text-muted-foreground">
-                Masih bingung?{" "}
-                <Link href="/bantuan" className="font-semibold text-brand-text underline-offset-4 hover:underline">
-                  Buka pusat bantuan
-                </Link>
-                .
-              </p>
+              <div className="mt-6 flex items-start gap-3 rounded-2xl border border-border bg-background p-4">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-highlight-subtle text-highlight-foreground">
+                  <LifeBuoy className="size-5" aria-hidden />
+                </span>
+                <p className="text-sm text-muted-foreground">
+                  <span className="block font-semibold text-foreground">Masih bingung?</span>
+                  Panduan langkah demi langkah ada di{" "}
+                  <Link href="/bantuan" className="font-semibold text-brand-text underline-offset-4 hover:underline">
+                    pusat bantuan
+                  </Link>
+                  .
+                </p>
+              </div>
             </div>
-            <div className="divide-y divide-border border-y border-border">
+            <div className="flex flex-col gap-2.5">
               {FAQ.map((item) => (
-                <details key={item.q} className="group">
-                  <summary className="flex list-none items-center justify-between gap-4 py-4 text-left text-[16px] font-semibold [&::-webkit-details-marker]:hidden">
+                <details
+                  key={item.q}
+                  className="smooth group reveal rounded-2xl border border-border bg-background transition-[border-color,background-color] duration-200 open:border-primary/50 open:bg-surface hover:border-border-strong/40"
+                >
+                  <summary className="flex min-h-14 list-none items-center justify-between gap-4 px-5 py-4 text-left text-[16px] font-semibold [&::-webkit-details-marker]:hidden">
                     {item.q}
-                    <Plus
-                      className="size-5 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-45"
-                      aria-hidden
-                    />
+                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-muted transition-[transform,background-color] duration-200 group-open:rotate-45 group-open:bg-primary group-open:text-primary-foreground">
+                      <Plus className="size-4" aria-hidden />
+                    </span>
                   </summary>
-                  <p className="-mt-1 pb-5 pr-8 text-[15px] leading-relaxed text-muted-foreground">{item.a}</p>
+                  <p className="px-5 pb-5 pr-14 text-[15px] leading-relaxed text-muted-foreground">{item.a}</p>
                 </details>
               ))}
             </div>
@@ -168,13 +98,33 @@ export default function HomePage() {
         </section>
 
         {/* Final call to action */}
-        <section className="px-4 pb-16 sm:px-6 lg:pb-24">
-          <div className="mx-auto flex max-w-[1120px] flex-col items-start gap-6 rounded-3xl bg-foreground px-6 py-10 text-background sm:flex-row sm:items-center sm:justify-between sm:px-10 sm:py-12">
-            <div>
-              <h2 className="font-display text-2xl font-bold tracking-[-0.02em] sm:text-3xl">Besok ada tugas yang harus dicetak?</h2>
-              <p className="mt-2 text-background/70">Buat halamanmu sekarang. Gratis, dan tidak perlu mendaftar.</p>
+        <section className="px-4 py-16 sm:px-6 lg:py-24">
+          <div className="reveal relative mx-auto max-w-[1120px] overflow-hidden rounded-[2rem] bg-foreground px-6 py-12 text-background sm:px-12 sm:py-16">
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 opacity-60 [background-image:radial-gradient(circle_at_1px_1px,rgb(255_255_255/0.12)_1px,transparent_0)] [background-size:22px_22px] dark:[background-image:radial-gradient(circle_at_1px_1px,rgb(0_0_0/0.14)_1px,transparent_0)]"
+            />
+            {/* Sheets peeking in from the corner */}
+            <div aria-hidden className="pointer-events-none absolute -bottom-10 right-6 hidden w-56 sm:block">
+              <div className="absolute bottom-0 right-10 h-48 w-40 rotate-[10deg] rounded-xl bg-paper p-3 shadow-lg paper-lines">
+                <span className="block h-2 w-2/3 rounded-sm bg-ft-doc" />
+              </div>
+              <div className="absolute bottom-2 right-24 h-48 w-40 -rotate-[8deg] rounded-xl bg-paper p-3 shadow-lg paper-lines">
+                <span className="block h-2 w-1/2 rounded-sm bg-ft-pdf" />
+                <span className="mt-2 block h-1.5 w-3/4 rounded-sm bg-paper-ink/20" />
+              </div>
             </div>
-            <FocusEntryButton />
+            <div className="relative max-w-[34rem]">
+              <h2 className="font-display text-3xl font-bold tracking-[-0.025em] text-balance sm:text-[2.6rem] sm:leading-[1.08]">
+                Besok ada tugas yang harus dicetak?
+              </h2>
+              <p className="mt-3 text-[17px] text-background/75">
+                Buat halamanmu sekarang. Gratis, tanpa daftar, dan siap dipakai dalam hitungan detik.
+              </p>
+              <div className="mt-7">
+                <FocusEntryButton />
+              </div>
+            </div>
           </div>
         </section>
       </main>

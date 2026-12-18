@@ -7,20 +7,19 @@ export type ButtonVariant = "primary" | "strong" | "secondary" | "ghost" | "dang
 export type ButtonSize = "sm" | "md" | "lg" | "xl";
 
 const base =
-  "pressable inline-flex items-center justify-center gap-2 font-semibold whitespace-nowrap select-none " +
+  "inline-flex items-center justify-center gap-2 font-semibold whitespace-nowrap select-none " +
   "disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:pointer-events-none " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 const variants: Record<ButtonVariant, string> = {
-  primary:
-    "bg-primary text-primary-foreground hover:bg-primary-hover shadow-xs",
-  strong:
-    "bg-primary-strong text-white dark:text-primary-foreground hover:brightness-110 shadow-xs",
+  // The one raised "key" on a screen: it sinks when pressed.
+  primary: "keycap bg-primary text-primary-foreground hover:bg-primary-hover",
+  strong: "pressable bg-primary-strong text-white dark:text-primary-foreground hover:brightness-110 shadow-xs",
   secondary:
-    "bg-surface text-foreground border border-border hover:bg-surface-muted hover:border-border-strong/40 shadow-xs",
-  ghost: "text-foreground hover:bg-surface-muted",
-  danger: "bg-danger text-white hover:bg-danger-hover shadow-xs",
-  "danger-soft": "text-danger-text hover:bg-danger-subtle",
+    "pressable bg-surface text-foreground border border-border hover:bg-surface-muted hover:border-border-strong/40 shadow-xs",
+  ghost: "pressable text-foreground hover:bg-surface-muted",
+  danger: "pressable bg-danger text-white hover:bg-danger-hover shadow-xs",
+  "danger-soft": "pressable text-danger-text hover:bg-danger-subtle",
   link: "text-brand-text underline-offset-4 hover:underline px-0! h-auto!",
 };
 

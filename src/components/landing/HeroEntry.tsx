@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, Copy, KeyRound, Lock, ShieldCheck, Clock, UserRound } from "lucide-react";
+import { ArrowRight, Check, Copy, KeyRound, Lock, ShieldCheck, Clock, UserRound, Dices } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { PinInput } from "@/components/ui/pin-input";
@@ -14,6 +14,14 @@ import { cn } from "@/lib/utils";
 type Step = "idle" | "pin" | "register" | "recovery" | "recovery-code";
 
 const USERNAME_RE = /^[a-z0-9][a-z0-9_-]*[a-z0-9]$/;
+
+// Friendly, hard-to-guess suggestions such as "stabilo-ceria-47" (max 20 chars).
+const NAME_WORDS = ["kertas", "stabilo", "pena", "tinta", "klip", "map", "buku", "rautan"];
+const NAME_MOODS = ["ceria", "kilat", "rapi", "sigap", "cerah", "tenang", "hijau", "biru"];
+function randomName() {
+  const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
+  return `${pick(NAME_WORDS)}-${pick(NAME_MOODS)}-${10 + Math.floor(Math.random() * 90)}`;
+}
 
 export function HeroEntry() {
   const router = useRouter();
@@ -33,6 +41,8 @@ export function HeroEntry() {
   const [codeSaved, setCodeSaved] = useState(false);
   const [codeReplacesOld, setCodeReplacesOld] = useState(false);
   const [copied, setCopied] = useState(false);
+  // True when the last keystroke had characters we normalised (spaces, capitals, symbols).
+  const [adjusted, setAdjusted] = useState(false);
 
   const clean = username.trim().toLowerCase();
   const lengthOk = clean.length >= 3 && clean.length <= 20;
@@ -243,14 +253,19 @@ export function HeroEntry() {
     <section
       id="mulai"
       aria-labelledby="hero-title"
-      className="relative mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)] items-center overflow-x-clip gap-12 px-4 pb-16 pt-10 sm:px-6 sm:pt-16 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-14 lg:pb-24 lg:pt-20"
+      className="relative mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)] items-center overflow-x-clip gap-14 px-4 pb-16 pt-8 sm:px-6 sm:pt-14 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-12 lg:pb-24 lg:pt-16"
     >
       <div className="flex flex-col">
+        <p className="inline-flex w-fit items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-[13px] font-semibold text-muted-foreground shadow-xs animate-rise-in">
+          <span className="size-2 rounded-full bg-primary" aria-hidden />
+          Gratis · tanpa daftar · tanpa aplikasi
+        </p>
         <h1
           id="hero-title"
-          className="font-display text-[2.5rem] font-bold leading-[1.02] tracking-[-0.035em] sm:text-[3.5rem] lg:text-[4rem] text-balance"
+          className="mt-5 font-display text-[2.6rem] font-bold leading-[1.02] tracking-[-0.035em] sm:text-[3.6rem] lg:text-[4.1rem] text-balance"
         >
-          Cetak tugas di fotokopian tanpa buka WhatsApp.
+          Cetak tugas di fotokopian{" "}
+          <span className="marker [box-decoration-break:clone] [-webkit-box-decoration-break:clone]">tanpa buka WhatsApp.</span>
         </h1>
         <p className="mt-5 max-w-[34rem] text-[17px] leading-relaxed text-muted-foreground text-pretty">
           Taruh file di halamanmu sendiri, lalu buka dari komputer mana pun cukup dengan namanya. Secara bawaan, file
@@ -263,10 +278,10 @@ export function HeroEntry() {
           </label>
           <div
             className={cn(
-              "group flex flex-col gap-2 rounded-2xl border bg-surface p-2 shadow-md transition-[border-color,box-shadow] duration-150 sm:flex-row sm:items-center",
+              "group flex flex-col gap-2 rounded-2xl border-2 bg-surface p-2 transition-[border-color,box-shadow] duration-150 sm:flex-row sm:items-center",
               heroError
                 ? "border-danger ring-4 ring-danger/10"
-                : "border-input focus-within:border-ring focus-within:ring-4 focus-within:ring-ring/15"
+                : "border-input/70 shadow-md focus-within:border-ring focus-within:ring-4 focus-within:ring-ring/15"
             )}
           >
             <div className="flex min-w-0 flex-1 items-baseline px-3 py-2 sm:py-0" onClick={() => inputRef.current?.focus()}>
@@ -289,8 +304,12 @@ export function HeroEntry() {
                 aria-invalid={heroError ? true : undefined}
                 aria-describedby="room-help"
                 onChange={(e) => {
-                  const val = e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, "");
+                  const raw = e.target.value;
+                  // Spaces become "-", capitals become lowercase, anything else is dropped.
+                  const val = raw.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9_-]/g, "").slice(0, 20);
                   setUsername(val);
+                  // Keep the hint once shown, until the field is cleared, so it doesn't flicker.
+                  setAdjusted((prev) => (val === "" ? false : prev || raw !== val));
                   if (error) setError(null);
                   if (val.length >= 3) router.prefetch(`/${val}`);
                 }}
@@ -308,31 +327,51 @@ export function HeroEntry() {
               )}
             </Button>
           </div>
-          <p
-            id="room-help"
-            aria-live="polite"
-            className={cn("mt-2.5 px-1 text-[13px]", heroError ? "text-danger-text font-medium" : "text-muted-foreground")}
-          >
-            {heroError ?? "Nama baru? Halamannya langsung dibuat. 3–20 huruf kecil, angka, - atau _."}
-          </p>
+          <div className="mt-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-1">
+            <p
+              id="room-help"
+              aria-live="polite"
+              className={cn(
+                "min-w-0 flex-1 basis-64 pt-2 text-[13px]",
+                heroError ? "text-danger-text font-medium" : "text-muted-foreground"
+              )}
+            >
+              {heroError ??
+                (adjusted
+                  ? "Spasi jadi tanda -, huruf besar jadi kecil — otomatis."
+                  : "Nama baru? Halamannya langsung dibuat. 3–20 huruf kecil, angka, - atau _.")}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setUsername(randomName());
+                setAdjusted(false);
+                setError(null);
+                inputRef.current?.focus();
+              }}
+              className="pressable -mr-2 inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[13px] font-semibold text-brand-text hover:bg-brand-subtle"
+            >
+              <Dices className="size-4" aria-hidden />
+              Acak nama
+            </button>
+          </div>
         </form>
 
-        <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2.5 text-sm text-muted-foreground">
-          <li className="flex items-center gap-2">
-            <UserRound className="size-4 text-brand-text" aria-hidden /> Tanpa email & nomor HP
-          </li>
-          <li className="flex items-center gap-2">
-            <Clock className="size-4 text-brand-text" aria-hidden /> Hilang otomatis 24 jam
-          </li>
-          <li className="flex items-center gap-2">
-            <Lock className="size-4 text-brand-text" aria-hidden /> Kunci dengan PIN 4 angka
-          </li>
+        <ul className="mt-7 flex flex-wrap gap-2 text-[13px] font-medium text-muted-foreground">
+          {[
+            { Icon: UserRound, t: "Tanpa email & nomor HP" },
+            { Icon: Clock, t: "Hilang otomatis 24 jam" },
+            { Icon: Lock, t: "Kunci dengan PIN 4 angka" },
+          ].map(({ Icon, t }) => (
+            <li key={t} className="flex items-center gap-1.5 rounded-full border border-border bg-surface/70 px-3 py-1.5">
+              <Icon className="size-4 text-brand-text" aria-hidden /> {t}
+            </li>
+          ))}
         </ul>
       </div>
 
       <div className="relative flex justify-center lg:justify-end">
-        <div aria-hidden className="absolute -inset-x-6 -inset-y-8 -z-10 rounded-[2.5rem] bg-brand-subtle/70 dark:bg-brand-subtle/40 rotate-[-2deg]" />
-        <ProductPreview username={clean} />
+        <ProductPreview username={clean} ready={formatOk} />
       </div>
 
       {/* ---------- PIN ---------- */}

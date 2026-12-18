@@ -49,9 +49,41 @@ interface ItemProps extends FileActions {
   selected?: boolean;
   onToggleSelect?: (id: string) => void;
   selectionMode?: boolean;
+  /** Just arrived (own upload or from the phone): plays a short highlight. */
+  fresh?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Share of a 24-hour window still left, 0–1. */
+function remainingFraction(expiresAt: string) {
+  return Math.max(0, Math.min(1, (new Date(expiresAt).getTime() - Date.now()) / DAY_MS));
+}
+
+/** A tiny ring that empties as the file's 24 hours run out. */
+function ExpiryRing({ expiresAt }: { expiresAt: string }) {
+  const r = 5.5;
+  const c = 2 * Math.PI * r;
+  const f = remainingFraction(expiresAt);
+  return (
+    <svg viewBox="0 0 16 16" className="size-3.5 shrink-0 -rotate-90" aria-hidden>
+      <circle cx="8" cy="8" r={r} fill="none" stroke="currentColor" strokeWidth="2.5" opacity="0.22" />
+      <circle
+        cx="8"
+        cy="8"
+        r={r}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={c * (1 - Math.max(0.06, f))}
+      />
+    </svg>
+  );
+}
 
 export function ExpiryLabel({ expiresAt, className }: { expiresAt?: string | null; className?: string }) {
   const e = expiryInfo(expiresAt);
@@ -67,7 +99,13 @@ export function ExpiryLabel({ expiresAt, className }: { expiresAt?: string | nul
       )}
       title={e.label}
     >
-      {e.tone === "none" ? <Pin className="size-3.5" aria-hidden /> : <Clock className="size-3.5" aria-hidden />}
+      {e.tone === "none" || !expiresAt ? (
+        <Pin className="size-3.5" aria-hidden />
+      ) : e.tone === "urgent" ? (
+        <Clock className="size-3.5" aria-hidden />
+      ) : (
+        <ExpiryRing expiresAt={expiresAt} />
+      )}
       <span className="sr-only">{e.label}</span>
       <span aria-hidden>{e.short}</span>
     </span>
@@ -230,7 +268,7 @@ function SelectBox({
 /* ------------------------------------------------------------------ */
 /* List row (default view) */
 
-export function FileRow({ file, selected, onToggleSelect, selectionMode, ...actions }: ItemProps) {
+export function FileRow({ file, selected, onToggleSelect, selectionMode, fresh, ...actions }: ItemProps) {
   const type = fileTypeInfo(file);
   const isLink = isLinkItem(file);
   const url = linkUrlOf(file);
@@ -241,7 +279,8 @@ export function FileRow({ file, selected, onToggleSelect, selectionMode, ...acti
     <li
       className={cn(
         "group relative flex items-center gap-2 py-2.5 pl-2 pr-2 sm:gap-3 sm:py-3 sm:pl-3 sm:pr-3 transition-colors",
-        selected ? "bg-brand-subtle" : "[@media(hover:hover)]:hover:bg-surface-muted/70"
+        selected ? "bg-brand-subtle" : "[@media(hover:hover)]:hover:bg-surface-muted/70",
+        fresh && "animate-arrive"
       )}
     >
       <SelectBox
@@ -328,7 +367,7 @@ export function FileRow({ file, selected, onToggleSelect, selectionMode, ...acti
 /* ------------------------------------------------------------------ */
 /* Grid card */
 
-export function FileCard({ file, selected, onToggleSelect, selectionMode, ...actions }: ItemProps) {
+export function FileCard({ file, selected, onToggleSelect, selectionMode, fresh, ...actions }: ItemProps) {
   const type = fileTypeInfo(file);
   const isLink = isLinkItem(file);
   const url = linkUrlOf(file);
@@ -337,17 +376,35 @@ export function FileCard({ file, selected, onToggleSelect, selectionMode, ...act
   return (
     <article
       className={cn(
-        "group relative flex flex-col overflow-hidden rounded-xl border bg-surface transition-[border-color,box-shadow] duration-150",
-        selected ? "border-primary-strong ring-2 ring-primary/30" : "border-border [@media(hover:hover)]:hover:shadow-md"
+        "group relative flex flex-col overflow-hidden rounded-2xl border bg-surface transition-[border-color,box-shadow,transform] duration-200 ease-[var(--ease-out)]",
+        selected
+          ? "border-primary-strong ring-2 ring-primary/30"
+          : "border-border [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:shadow-md",
+        fresh && "animate-rise-in ring-2 ring-primary/40"
       )}
     >
       <div className={cn("relative aspect-[16/10] w-full", type.subtle)}>
         {isImageExt(file.ext) ? (
           <Thumb file={file} size="lg" />
-        ) : (
+        ) : isLink ? (
           <div className={cn("flex size-full flex-col items-center justify-center gap-2", type.text)}>
             <type.Icon className="size-10" aria-hidden />
             <span className="text-xs font-bold tracking-wide">{type.label}</span>
+          </div>
+        ) : (
+          // A printed sheet peeking up; it straightens when the card is hovered.
+          <div aria-hidden className="flex size-full items-end justify-center overflow-hidden pt-5">
+            <div className="relative h-[88%] w-[46%] translate-y-3 -rotate-3 overflow-hidden rounded-t-lg bg-paper shadow-md paper-lines transition-transform duration-300 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:translate-y-1 [@media(hover:hover)]:group-hover:rotate-0">
+              <span className={cn("block h-1.5 w-full", type.solid)} />
+              <div className="p-2.5">
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-paper-ink">
+                  <type.Icon className="size-3.5" />
+                  {type.label}
+                </span>
+                <span className="mt-2 block h-1.5 w-4/5 rounded-sm bg-paper-ink/25" />
+                <span className="mt-1.5 block h-1.5 w-3/5 rounded-sm bg-paper-ink/15" />
+              </div>
+            </div>
           </div>
         )}
         <div className="absolute inset-x-2 top-2 flex items-start justify-between">

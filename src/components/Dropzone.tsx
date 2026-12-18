@@ -20,6 +20,42 @@ interface DropzoneProps {
 }
 
 /**
+ * Three paper sheets (PDF, Word, photo) fanned behind an upload badge. They spread
+ * further while a file is dragged over, so the drop target visibly "opens up".
+ */
+export function SheetFan({ open = false, className }: { open?: boolean; className?: string }) {
+  const sheets = [
+    { band: "bg-ft-pdf", label: "PDF", rest: "translate(-82%, 6px) rotate(-12deg)", wide: "translate(-118%, 2px) rotate(-20deg)" },
+    { band: "bg-ft-image", label: "JPG", rest: "translate(-18%, 6px) rotate(12deg)", wide: "translate(18%, 2px) rotate(20deg)" },
+    { band: "bg-ft-doc", label: "DOCX", rest: "translate(-50%, 0) rotate(0deg)", wide: "translate(-50%, -10px) rotate(0deg)" },
+  ];
+  return (
+    <div aria-hidden className={cn("relative h-28 w-44", className)}>
+      {sheets.map((s) => (
+        <span
+          key={s.label}
+          className="absolute left-1/2 top-0 h-24 w-[4.5rem] origin-bottom overflow-hidden rounded-lg bg-paper shadow-md paper-lines transition-transform duration-300 ease-[var(--ease-out)]"
+          style={{ transform: open ? s.wide : s.rest }}
+        >
+          <span className={cn("block h-1.5 w-full", s.band)} />
+          <span className="block px-2 pt-1.5 text-[10px] font-bold text-paper-ink">{s.label}</span>
+          <span className="mx-2 mt-1.5 block h-1 rounded-sm bg-paper-ink/20" />
+          <span className="mx-2 mt-1 block h-1 w-2/3 rounded-sm bg-paper-ink/15" />
+        </span>
+      ))}
+      <span
+        className={cn(
+          "absolute bottom-0 left-1/2 grid size-12 -translate-x-1/2 place-items-center rounded-2xl border-4 border-surface bg-primary text-primary-foreground transition-[transform,box-shadow] duration-300 ease-[var(--ease-out)]",
+          open ? "scale-110 shadow-[0_0_0_6px_rgb(25_195_125/0.25)]" : "shadow-sm"
+        )}
+      >
+        <UploadCloud className="size-6" />
+      </span>
+    </div>
+  );
+}
+
+/**
  * Drop area with a real "Pilih file" button (drag-and-drop is never the only way in).
  */
 export function Dropzone({
@@ -120,21 +156,15 @@ export function Dropzone({
     <div
       {...dragProps}
       className={cn(
-        "relative flex flex-col items-center justify-center gap-4 rounded-2xl border-2 border-dashed px-5 py-10 text-center transition-[border-color,background-color] duration-150 sm:px-8 sm:py-14",
+        "group/drop relative flex flex-col items-center justify-center gap-5 overflow-hidden rounded-3xl border-2 border-dashed px-5 py-10 text-center transition-[border-color,background-color] duration-150 sm:px-8 sm:py-14",
         dragging ? "border-ring bg-brand-subtle" : "border-border-strong/35 bg-surface",
         className
       )}
     >
       {inputs}
-      <span
-        className={cn(
-          "grid size-14 place-items-center rounded-2xl transition-transform duration-200",
-          dragging ? "scale-110 bg-primary text-primary-foreground" : "bg-brand-subtle text-brand-subtle-foreground"
-        )}
-      >
-        <UploadCloud className="size-7" aria-hidden />
-      </span>
-      <div>
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-dots fade-edges opacity-70" />
+      <SheetFan open={dragging} className="relative" />
+      <div className="relative">
         <p className="font-display text-xl font-bold tracking-[-0.01em]">
           {title ?? (
             <>
@@ -145,7 +175,7 @@ export function Dropzone({
         </p>
         <p className="mt-1.5 text-sm text-muted-foreground">{hint}</p>
       </div>
-      <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row">
+      <div className="relative flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row">
         <Button variant="primary" size="lg" onClick={() => fileRef.current?.click()} disabled={disabled} icon={<FileUp />}>
           Pilih file
         </Button>
