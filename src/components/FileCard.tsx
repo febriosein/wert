@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type PointerEvent } from "react";
 import {
+  Plus,
   MoreHorizontal,
   Printer,
   Download,
@@ -20,6 +21,8 @@ import {
 import { Button, ButtonLink, IconButton } from "@/components/ui/button";
 import { Menu, type MenuEntry } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
+import { FileArt } from "@/components/FileArt";
+import { useReducedMotion } from "@/hooks/useMotion";
 import {
   fileTypeInfo,
   expiryInfo,
@@ -370,124 +373,163 @@ export function FileRow({ file, selected, onToggleSelect, selectionMode, fresh, 
 }
 
 /* ------------------------------------------------------------------ */
-/* Grid card */
+/* Card (default view): the file drawn in its own format, tilting toward the mouse */
 
 export function FileCard({ file, selected, onToggleSelect, selectionMode, fresh, ...actions }: ItemProps) {
   const type = fileTypeInfo(file);
   const isLink = isLinkItem(file);
   const url = linkUrlOf(file);
+  const kind = kindOf(file);
   const menu = useFileMenu(file, actions);
+  const reduced = useReducedMotion();
+  const stageRef = useRef<HTMLDivElement>(null);
+
+  // Mouse-only 3D tilt of the art toward the cursor (the name's overlay covers the
+  // card, so the handlers sit on the card and measure against the art stage).
+  const onMove = (e: PointerEvent<HTMLElement>) => {
+    const stage = stageRef.current;
+    if (reduced || e.pointerType !== "mouse" || !stage) return;
+    const r = stage.getBoundingClientRect();
+    const x = Math.max(-0.5, Math.min(0.5, (e.clientX - r.left) / r.width - 0.5));
+    const y = Math.max(-0.5, Math.min(0.5, (e.clientY - r.top) / r.height - 0.5));
+    stage.style.setProperty("--ry", `${(x * 16).toFixed(2)}deg`);
+    stage.style.setProperty("--rx", `${(-y * 12).toFixed(2)}deg`);
+  };
+  const onLeave = () => {
+    stageRef.current?.style.setProperty("--ry", "0deg");
+    stageRef.current?.style.setProperty("--rx", "0deg");
+  };
 
   return (
     <article
+      onPointerMove={onMove}
+      onPointerLeave={onLeave}
       className={cn(
-        "group relative flex flex-col overflow-hidden rounded-2xl border bg-surface transition-[border-color,box-shadow,transform] duration-200 ease-[var(--ease-out)]",
+        "group relative flex flex-col overflow-hidden rounded-2xl border bg-surface transition-[border-color,box-shadow,translate] duration-300 ease-[var(--ease-out)] motion-reduce:transition-none",
         selected
           ? "border-primary-strong ring-2 ring-primary/30"
-          : "border-border [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:shadow-md",
+          : "border-border hover:-translate-y-1 hover:border-border-strong/30 hover:shadow-lg",
         fresh && "animate-rise-in ring-2 ring-primary/40"
       )}
     >
-      <div className={cn("relative aspect-[16/10] w-full", type.subtle)}>
-        {isImageExt(file.ext) ? (
-          <Thumb file={file} size="lg" />
-        ) : isLink ? (
-          <div className={cn("flex size-full flex-col items-center justify-center gap-2", type.text)}>
-            <type.Icon className="size-10" aria-hidden />
-            <span className="text-xs font-bold tracking-wide">{type.label}</span>
-          </div>
+      {/* Stage: tinted by file type, with the format-shaped art */}
+      <div ref={stageRef} className={cn("relative aspect-[5/4] w-full overflow-hidden [perspective:800px]", type.subtle)}>
+        <div aria-hidden className="absolute inset-0 bg-dots opacity-70" />
+        <div className="absolute inset-0 transition-transform duration-300 ease-[var(--ease-out)] [transform:rotateX(var(--rx,0deg))_rotateY(var(--ry,0deg))] motion-reduce:transition-none">
+          <FileArt file={file} />
+        </div>
+
+        <div className="absolute bottom-2 left-2 rounded-full border border-border/60 bg-surface/90 px-2 py-1 text-xs shadow-xs backdrop-blur">
+          <ExpiryLabel expiresAt={file.expires_at} />
+        </div>
+
+        <SelectBox
+          file={file}
+          selected={selected}
+          onToggle={onToggleSelect}
+          className={cn(
+            "absolute left-2 top-2 rounded-md bg-surface/90 backdrop-blur max-sm:hidden",
+            !selectionMode && !selected && "sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100"
+          )}
+        />
+      </div>
+
+      {/* Name, meta and actions */}
+      <div className="flex flex-1 flex-col p-3 sm:p-3.5">
+        {isLink ? (
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="line-clamp-2 text-sm font-semibold leading-snug outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline sm:text-[15px]"
+            title={file.display_name}
+          >
+            {file.display_name}
+            <span className="sr-only"> (membuka tab baru)</span>
+          </a>
         ) : (
-          // A printed sheet peeking up; it straightens when the card is hovered.
-          <div aria-hidden className="flex size-full items-end justify-center overflow-hidden pt-5">
-            <div className="relative h-[88%] w-[46%] translate-y-3 -rotate-3 overflow-hidden rounded-t-lg bg-paper shadow-md paper-lines transition-transform duration-300 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:translate-y-1 [@media(hover:hover)]:group-hover:rotate-0">
-              <span className={cn("block h-1.5 w-full", type.solid)} />
-              <div className="p-2.5">
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-paper-ink">
-                  <type.Icon className="size-3.5" />
-                  {type.label}
-                </span>
-                <span className="mt-2 block h-1.5 w-4/5 rounded-sm bg-paper-ink/25" />
-                <span className="mt-1.5 block h-1.5 w-3/5 rounded-sm bg-paper-ink/15" />
-              </div>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => actions.onPreview(file)}
+            className="line-clamp-2 text-left text-sm font-semibold leading-snug outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline sm:text-[15px]"
+            title={file.display_name}
+          >
+            {file.display_name}
+          </button>
         )}
-        <div className="absolute inset-x-2 top-2 flex items-start justify-between">
-          <SelectBox
-            file={file}
-            selected={selected}
-            onToggle={onToggleSelect}
-            className={cn(
-              "rounded-md bg-surface/90 backdrop-blur max-sm:hidden",
-              !selectionMode && !selected && "sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100"
-            )}
-          />
+        <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular">
+          <span className={cn("shrink-0 rounded px-1.5 py-px font-semibold", type.subtle, type.text)}>{type.label}</span>
+          <span className="truncate">{isLink ? getLinkPlatformInfo(url).domain : formatBytes(file.size_bytes)}</span>
+        </p>
+
+        <div className="relative z-10 mt-auto flex gap-2 pt-3">
+          {isLink ? (
+            <ButtonLink href={url} external variant="secondary" size="sm" className="min-w-0 flex-1" icon={<ExternalLink aria-hidden />}>
+              <span className="max-[359px]:sr-only">Buka</span>
+            </ButtonLink>
+          ) : kind === "archive" ? (
+            <ButtonLink
+              href={`/api/files/${file.id}/download`}
+              variant="secondary"
+              size="sm"
+              className="min-w-0 flex-1"
+              icon={<Download aria-hidden />}
+            >
+              <span className="max-[359px]:sr-only">Unduh</span>
+            </ButtonLink>
+          ) : (
+            <>
+              <Button
+                variant="primary"
+                size="sm"
+                className="min-w-0 flex-1"
+                onClick={() => actions.onPrint(file)}
+                icon={<Printer aria-hidden />}
+                title={`Cetak ${file.display_name}`}
+              >
+                <span className="max-[359px]:sr-only">Cetak</span>
+              </Button>
+              <ButtonLink
+                href={`/api/files/${file.id}/download`}
+                variant="secondary"
+                size="sm"
+                aria-label={`Unduh ${file.display_name}`}
+                title="Unduh"
+                className="w-8 px-0 max-md:hidden"
+                icon={<Download aria-hidden />}
+              />
+            </>
+          )}
           <Menu
             items={menu}
             trigger={(p) => (
-              <IconButton {...p} label={`Aksi lain untuk ${file.display_name}`} size="sm" variant="secondary" className="relative z-10 ml-auto">
+              <IconButton {...p} label={`Aksi lain untuk ${file.display_name}`} size="sm" variant="secondary">
                 <MoreHorizontal />
               </IconButton>
             )}
           />
         </div>
       </div>
-
-      <div className="flex flex-1 flex-col p-3.5">
-        {isLink ? (
-          <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="line-clamp-2 text-[15px] font-semibold leading-snug outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline"
-            title={file.display_name}
-          >
-            {file.display_name}
-          </a>
-        ) : (
-          <button
-            type="button"
-            onClick={() => actions.onPreview(file)}
-            className="line-clamp-2 text-left text-[15px] font-semibold leading-snug outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline"
-            title={file.display_name}
-          >
-            {file.display_name}
-          </button>
-        )}
-        <div className="mt-1.5 flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
-          <span className="truncate tabular">{isLink ? getLinkPlatformInfo(url).domain : formatBytes(file.size_bytes)}</span>
-          <ExpiryLabel expiresAt={file.expires_at} />
-        </div>
-        <div className="relative z-10 mt-3.5 flex gap-2">
-          {isLink ? (
-            <ButtonLink href={url} external variant="secondary" size="md" className="flex-1" icon={<ExternalLink aria-hidden />}>
-              Buka tautan
-            </ButtonLink>
-          ) : (
-            <>
-              <Button
-                variant="primary"
-                size="md"
-                className="flex-1"
-                onClick={() => actions.onPrint(file)}
-                icon={<Printer aria-hidden />}
-                disabled={kindOf(file) === "archive"}
-              >
-                Cetak
-              </Button>
-              <ButtonLink
-                href={`/api/files/${file.id}/download`}
-                variant="secondary"
-                size="md"
-                aria-label={`Unduh ${file.display_name}`}
-                title="Unduh"
-                className="w-10 px-0"
-                icon={<Download aria-hidden />}
-              />
-            </>
-          )}
-        </div>
-      </div>
     </article>
+  );
+}
+
+/** First tile of the card grid: a big, friendly way to add more files. */
+export function AddFileCard({ onPick }: { onPick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      className="group relative flex w-full flex-col items-center justify-center gap-3 overflow-hidden rounded-2xl border-2 border-dashed border-border-strong/35 bg-surface/60 p-4 text-center transition-[border-color,background-color,translate] duration-300 ease-[var(--ease-out)] hover:-translate-y-1 hover:border-ring hover:bg-brand-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+    >
+      <span aria-hidden className="absolute inset-0 bg-dots opacity-50" />
+      <span className="relative grid size-12 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-[0_3px_0_0_var(--primary-edge)] transition-[rotate,scale] duration-300 ease-[var(--ease-out)] group-hover:rotate-90 group-hover:scale-110 motion-reduce:transition-none">
+        <Plus className="size-6" aria-hidden />
+      </span>
+      <span className="relative">
+        <span className="block font-display text-base font-bold">Tambah file</span>
+        <span className="mt-0.5 block text-xs text-muted-foreground">atau tarik file ke mana saja di halaman ini</span>
+      </span>
+    </button>
   );
 }

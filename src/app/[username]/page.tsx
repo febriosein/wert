@@ -21,7 +21,7 @@ import { Navbar, PrivacyNote } from "@/components/Navbar";
 import { Button, IconButton } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { Dropzone, SheetFan, UploadQueue } from "@/components/Dropzone";
-import { FileCard, FileRow, type FileActions } from "@/components/FileCard";
+import { AddFileCard, FileCard, FileRow, type FileActions } from "@/components/FileCard";
 import { QrDialog, QrPanel } from "@/components/Qr";
 import { PreviewDialog } from "@/components/PreviewDialog";
 import { DeleteDialog, ReplaceDialog } from "@/components/FileDialogs";
@@ -60,7 +60,8 @@ export default function UserDashboardPage({ params }: PageProps) {
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [view, changeView] = usePreference<"list" | "grid">("wert-view", "list");
+  // Cards are the default; a new key so everyone starts on the card view once.
+  const [view, changeView] = usePreference<"list" | "grid">("wert-view-v2", "grid");
   const [selected, setSelected] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
   // Items that just appeared (own upload or from the phone) get a short highlight.
@@ -556,7 +557,16 @@ export default function UserDashboardPage({ params }: PageProps) {
                 ))}
               </ul>
             ) : (
-              <div className={cn("grid gap-4 sm:grid-cols-2 lg:grid-cols-3", showToolbar ? "mt-4" : "mt-8")}>
+              <div
+                className={cn(
+                  "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4",
+                  showToolbar ? "mt-4" : "mt-8"
+                )}
+              >
+                {/* Phones already have the sticky "Tambah file" bar */}
+                <div className="flex max-sm:hidden">
+                  <AddFileCard onPick={() => pickerRef.current?.click()} />
+                </div>
                 {visible.map((file) => (
                   <FileCard
                     key={file.id}
@@ -571,7 +581,7 @@ export default function UserDashboardPage({ params }: PageProps) {
               </div>
             )}
 
-            <Dropzone variant="strip" onFiles={uploader.add} className="mt-4" />
+            {view === "list" && <Dropzone variant="strip" onFiles={uploader.add} className="mt-4" />}
           </>
         )}
 
