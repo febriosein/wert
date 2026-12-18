@@ -441,7 +441,7 @@ export function FileCard({ file, selected, onToggleSelect, selectionMode, fresh,
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            className="line-clamp-2 text-sm font-semibold leading-snug outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline sm:text-[15px]"
+            className="line-clamp-2 text-sm font-semibold leading-snug [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline sm:text-[15px]"
             title={file.display_name}
           >
             {file.display_name}
@@ -451,7 +451,7 @@ export function FileCard({ file, selected, onToggleSelect, selectionMode, fresh,
           <button
             type="button"
             onClick={() => actions.onPreview(file)}
-            className="line-clamp-2 text-left text-sm font-semibold leading-snug outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline sm:text-[15px]"
+            className="line-clamp-2 text-left text-sm font-semibold leading-snug [overflow-wrap:anywhere] outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline sm:text-[15px]"
             title={file.display_name}
           >
             {file.display_name}

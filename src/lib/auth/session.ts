@@ -70,6 +70,20 @@ export async function createSession(userId: string, clientIp?: string): Promise<
   return token;
 }
 
+/**
+ * Settings changes act on the session's page, but one browser has one session cookie: another
+ * tab may have signed in to a different page since the settings page was opened. Writes therefore
+ * name the page the user sees (`page`), and are refused unless it is the session's own page —
+ * so a PIN change or "delete page" can never land on someone else's page.
+ */
+export function namesOtherPage(body: unknown, sessionUsername: string): boolean {
+  const page = (body as { page?: unknown } | null)?.page;
+  return typeof page !== "string" || page.toLowerCase() !== sessionUsername.toLowerCase();
+}
+
+export const OTHER_PAGE_ERROR =
+  "Browser ini sekarang masuk ke halaman lain. Buka lagi halamanmu, lalu ulangi.";
+
 interface SessionUser {
   id: string;
   username: string;

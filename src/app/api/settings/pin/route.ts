@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentSession } from "@/lib/auth/session";
+import { getCurrentSession, namesOtherPage, OTHER_PAGE_ERROR } from "@/lib/auth/session";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { hashPin, hashRecoveryCode, verifyPin } from "@/lib/auth/pin";
 import { generateRecoveryCode } from "@/lib/utils";
@@ -13,6 +13,11 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const action = body.action; // 'set' | 'change' | 'remove'
+
+    // Refuse if this browser is now signed in to another page than the one on screen.
+    if (namesOtherPage(body, session.username)) {
+      return NextResponse.json({ error: OTHER_PAGE_ERROR, code: "other_page" }, { status: 409 });
+    }
 
     const { data: user, error: userError } = await supabaseAdmin
       .from("users")
@@ -121,7 +126,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ error: "Aksi tidak dikenali." }, { status: 400 });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Gagal memproses PIN" }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: (err instanceof Error && err.message) || "Gagal memproses PIN" }, { status: 500 });
   }
 }

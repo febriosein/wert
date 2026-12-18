@@ -209,8 +209,9 @@ export function DemoStage() {
           role="tabpanel"
           id={panelId}
           aria-labelledby={tabId(active)}
-          onMouseEnter={() => setHovered(true)}
-          onMouseLeave={() => setHovered(false)}
+          // Mouse only: touch browsers send a "mouseenter" on tap but no leave, which would pause forever.
+          onPointerEnter={(e) => e.pointerType === "mouse" && setHovered(true)}
+          onPointerLeave={() => setHovered(false)}
           className="order-1 lg:order-2"
         >
           {/* Near-square on phones so every scene keeps its full height; wider from sm up */}

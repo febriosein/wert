@@ -94,17 +94,28 @@ export default function SettingsPage({ params }: PageProps) {
     setData(next);
   };
 
+  /**
+   * Every settings write names the page on screen. The server answers 409 when this browser is
+   * now signed in to another page (e.g. from another tab); then reopen this page properly
+   * instead of changing or deleting the wrong one.
+   */
+  const send = async (url: string, method: "PATCH" | "POST", body: Record<string, unknown>) => {
+    const res = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, page: username }),
+    });
+    if (res.status === 409) reopenViaHome(username);
+    return res;
+  };
+
   const setAutoDelete = async (enabled: boolean) => {
     if (!data) return;
     const previous = data;
     update({ ...data, autoDeleteEnabled: enabled });
     setConfirmAutoDelete(false);
     try {
-      const res = await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ autoDeleteEnabled: enabled }),
-      });
+      const res = await send("/api/settings", "PATCH", { autoDeleteEnabled: enabled });
       if (!res.ok) throw new Error();
       toast.success(enabled ? "Hapus otomatis 24 jam dinyalakan" : "Hapus otomatis dimatikan");
     } catch {
@@ -130,11 +141,7 @@ export default function SettingsPage({ params }: PageProps) {
     setPinSaving(true);
     setPinError(null);
     try {
-      const res = await fetch("/api/settings/pin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
+      const res = await send("/api/settings/pin", "POST", body);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "PIN tidak bisa disimpan.");
       if (json.recoveryCode) {
@@ -155,11 +162,7 @@ export default function SettingsPage({ params }: PageProps) {
   const wipeFiles = async () => {
     setWiping(true);
     try {
-      const res = await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "delete_all_files" }),
-      });
+      const res = await send("/api/settings", "PATCH", { action: "delete_all_files" });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error);
       toast.success("Semua file dihapus");
@@ -176,11 +179,7 @@ export default function SettingsPage({ params }: PageProps) {
     setDeleting(true);
     setDeleteError(null);
     try {
-      const res = await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "delete_account", pin: deletePin }),
-      });
+      const res = await send("/api/settings", "PATCH", { action: "delete_account", pin: deletePin });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Halaman tidak bisa dihapus.");
       await logoutAndLeave();

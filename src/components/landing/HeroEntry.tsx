@@ -15,13 +15,21 @@ type Step = "idle" | "pin" | "register" | "recovery" | "recovery-code";
 
 const USERNAME_RE = /^[a-z0-9][a-z0-9_-]*[a-z0-9]$/;
 
-// Friendly, hard-to-guess suggestions such as "stabilo-ceria-47" (max 20 chars).
+// Friendly but hard-to-guess suggestions such as "stabilo-ceria-7k2q" (at most 19 chars).
+// The random 4-character suffix gives about 67 million names, so two visitors practically never
+// get the same one — a page without a PIN that someone else already uses can't be opened by luck.
 const NAME_WORDS = ["kertas", "stabilo", "pena", "tinta", "klip", "map", "buku", "rautan"];
 const NAME_MOODS = ["ceria", "kilat", "rapi", "sigap", "cerah", "tenang", "hijau", "biru"];
+const SUFFIX_CHARS = "abcdefghijkmnpqrstuvwxyz23456789"; // 32 chars, no look-alikes (l/1, o/0)
 function randomName() {
-  const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
-  return `${pick(NAME_WORDS)}-${pick(NAME_MOODS)}-${10 + Math.floor(Math.random() * 90)}`;
+  const n = new Uint32Array(6);
+  crypto.getRandomValues(n);
+  const suffix = Array.from(n.subarray(2), (v) => SUFFIX_CHARS[v % SUFFIX_CHARS.length]).join("");
+  return `${NAME_WORDS[n[0] % NAME_WORDS.length]}-${NAME_MOODS[n[1] % NAME_MOODS.length]}-${suffix}`;
 }
+
+/** Lowercase and drop leading/trailing "-" or "_" (e.g. from a space the keyboard appended). */
+const tidyName = (value: string) => value.trim().toLowerCase().replace(/^[-_]+|[-_]+$/g, "");
 
 export function HeroEntry() {
   const router = useRouter();
@@ -44,7 +52,7 @@ export function HeroEntry() {
   // True when the last keystroke had characters we normalised (spaces, capitals, symbols).
   const [adjusted, setAdjusted] = useState(false);
 
-  const clean = username.trim().toLowerCase();
+  const clean = tidyName(username);
   const lengthOk = clean.length >= 3 && clean.length <= 20;
   const formatOk = lengthOk && USERNAME_RE.test(clean);
 
@@ -63,7 +71,9 @@ export function HeroEntry() {
 
   const handleCheck = async (e?: FormEvent, override?: string) => {
     e?.preventDefault();
-    const clean = override ?? username.trim().toLowerCase();
+    const clean = tidyName(override ?? username);
+    // Show the name that will actually be opened (e.g. "rani-" becomes "rani").
+    if (clean && clean !== username) setUsername(clean);
     const lengthOk = clean.length >= 3 && clean.length <= 20;
     const formatOk = lengthOk && USERNAME_RE.test(clean);
     if (!clean) {

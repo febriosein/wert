@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCurrentSession, destroySession } from "@/lib/auth/session";
+import { getCurrentSession, destroySession, namesOtherPage, OTHER_PAGE_ERROR } from "@/lib/auth/session";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { verifyPin } from "@/lib/auth/pin";
 import { purgeExpiredFiles } from "@/lib/storage/purge";
@@ -51,8 +51,8 @@ export async function GET() {
       maxFiles: 20,
       maxSizeBytes: 100 * 1024 * 1024, // 100MB
     });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Gagal mengambil pengaturan" }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: (err instanceof Error && err.message) || "Gagal mengambil pengaturan" }, { status: 500 });
   }
 }
 
@@ -68,6 +68,11 @@ export async function PATCH(req: NextRequest) {
 
     const body = await req.json();
     const action = body.action;
+
+    // Refuse if this browser is now signed in to another page than the one on screen.
+    if (namesOtherPage(body, session.username)) {
+      return NextResponse.json({ error: OTHER_PAGE_ERROR, code: "other_page" }, { status: 409 });
+    }
 
     // 1. Toggle global auto-delete preference (PRD 7.9)
     if (typeof body.autoDeleteEnabled === "boolean") {
@@ -157,7 +162,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     return NextResponse.json({ error: "Aksi tidak dikenali." }, { status: 400 });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Gagal memperbarui pengaturan" }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: (err instanceof Error && err.message) || "Gagal memperbarui pengaturan" }, { status: 500 });
   }
 }

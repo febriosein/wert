@@ -68,7 +68,8 @@ export function SiteFooter() {
       </div>
       <div className="border-t border-border">
         <p className="mx-auto max-w-[1120px] px-4 py-4 text-xs text-subtle-foreground sm:px-6">
-          © {new Date().getFullYear()} wert.web.id · Dibuat untuk pelajar dan mahasiswa Indonesia.
+          {/* No year: a computed one goes stale in prerendered pages and breaks hydration on Jan 1 */}
+          wert.web.id · Dibuat untuk pelajar dan mahasiswa Indonesia.
         </p>
       </div>
     </footer>
