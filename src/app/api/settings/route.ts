@@ -3,8 +3,7 @@ import { getCurrentSession, destroySession, namesOtherPage, OTHER_PAGE_ERROR } f
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { verifyPin } from "@/lib/auth/pin";
 import { purgeExpiredFiles } from "@/lib/storage/purge";
-import { getUsage } from "@/lib/storage/quota";
-import { MAX_ITEMS, MAX_TOTAL_BYTES } from "@/lib/limits";
+import { getUsage, limitsFor } from "@/lib/storage/quota";
 
 /**
  * GET /api/settings: Account overview & quota stats
@@ -33,6 +32,7 @@ export async function GET() {
 
     // Same count the upload routes enforce: files and links, plus uploads in progress
     const usage = await getUsage(session.userId);
+    const limits = limitsFor(session.userId);
 
     return NextResponse.json({
       username: user.username,
@@ -41,8 +41,8 @@ export async function GET() {
       createdAt: user.created_at,
       filesCount: usage.items,
       totalSizeBytes: usage.bytes,
-      maxFiles: MAX_ITEMS,
-      maxSizeBytes: MAX_TOTAL_BYTES,
+      maxFiles: limits.maxItems,
+      maxSizeBytes: limits.maxBytes,
     });
   } catch (err: unknown) {
     return NextResponse.json({ error: (err instanceof Error && err.message) || "Gagal mengambil pengaturan" }, { status: 500 });

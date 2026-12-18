@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { purgeExpiredFiles } from "@/lib/storage/purge";
+import { limitsFor } from "@/lib/storage/quota";
 
 /**
  * GET /api/files: List files for currently authenticated session.
@@ -40,7 +41,7 @@ export async function GET() {
       url: f.url || (f.storage_key?.startsWith("link:") ? f.storage_key.slice(5) : undefined),
     }));
 
-    return NextResponse.json({ files: mappedFiles, username: session.username });
+    return NextResponse.json({ files: mappedFiles, username: session.username, limits: limitsFor(session.userId) });
   } catch (err: unknown) {
     return NextResponse.json(
       { error: (err instanceof Error && err.message) || "Gagal mengambil daftar file" },

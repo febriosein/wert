@@ -24,7 +24,8 @@ interface SettingsData {
   hasPin: boolean;
   autoDeleteEnabled: boolean;
   filesCount: number;
-  maxFiles: number;
+  /** null: this page has no limit on the number of files and links */
+  maxFiles: number | null;
   totalSizeBytes: number;
   maxSizeBytes: number;
 }
@@ -189,7 +190,7 @@ export default function SettingsPage({ params }: PageProps) {
     }
   };
 
-  const filePct = data ? Math.min(100, Math.round((data.filesCount / (data.maxFiles || 20)) * 100)) : 0;
+  const filePct = data?.maxFiles ? Math.min(100, Math.round((data.filesCount / data.maxFiles) * 100)) : 0;
   const sizePct = data ? Math.min(100, Math.round((data.totalSizeBytes / (data.maxSizeBytes || 1)) * 100)) : 0;
   const pinValid = pinMode === "change" ? pinA.length === 4 && pinB.length === 4 : pinA.length === 4;
 
@@ -334,9 +335,13 @@ export default function SettingsPage({ params }: PageProps) {
               <Row icon={<HardDrive />} title="Ruang terpakai" description={`${formatBytes(data.totalSizeBytes)} dari ${formatBytes(data.maxSizeBytes)}`}>
                 <Meter value={sizePct} label="Ruang terpakai" />
               </Row>
-              <Row icon={<HardDrive />} title="Jumlah item" description={`${data.filesCount} dari ${data.maxFiles} file dan tautan`}>
-                <Meter value={filePct} label="Jumlah item" />
-              </Row>
+              {data.maxFiles == null ? (
+                <Row icon={<HardDrive />} title="Jumlah item" description={`${data.filesCount} file dan tautan · tanpa batas jumlah`} />
+              ) : (
+                <Row icon={<HardDrive />} title="Jumlah item" description={`${data.filesCount} dari ${data.maxFiles} file dan tautan`}>
+                  <Meter value={filePct} label="Jumlah item" />
+                </Row>
+              )}
             </Group>
 
             {/* Appearance */}

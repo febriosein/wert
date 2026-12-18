@@ -3,8 +3,7 @@ import { getCurrentSession, hashToken } from "@/lib/auth/session";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { randomBytes } from "crypto";
 import QRCode from "qrcode";
-import { getUsage } from "@/lib/storage/quota";
-import { MAX_ITEMS } from "@/lib/limits";
+import { getUsage, limitsFor } from "@/lib/storage/quota";
 
 export async function POST(req: NextRequest) {
   try {
@@ -21,7 +20,9 @@ export async function POST(req: NextRequest) {
 
     // Calculate remaining allowed files for this user (each upload is checked again anyway)
     const usage = await getUsage(session.userId);
-    const remainingSlots = Math.max(0, MAX_ITEMS - usage.items);
+    const { maxItems } = limitsFor(session.userId);
+    // A page without an item limit still gets a bound per 10-minute QR session
+    const remainingSlots = maxItems == null ? 200 : Math.max(0, maxItems - usage.items);
 
     const { error: insertError } = await supabaseAdmin
       .from("upload_tokens")
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
         token_hash: tokenHash,
         user_id: session.userId,
         expires_at: expiresAt.toISOString(),
-        max_files: Math.min(MAX_ITEMS, remainingSlots),
+        max_files: remainingSlots,
       });
 
     if (insertError) {

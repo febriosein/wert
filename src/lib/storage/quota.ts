@@ -1,9 +1,22 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { formatBytes } from "@/lib/utils";
-import { MAX_ITEMS, MAX_TOTAL_BYTES, RESERVATION_TTL_MS } from "@/lib/limits";
+import { DEFAULT_LIMITS, RESERVATION_TTL_MS, type PageLimits } from "@/lib/limits";
 
 /**
- * Page quota (20 items, 100 MB).
+ * Pages with their own limits, by user id rather than name: if such a page is ever deleted and its
+ * name registered again, the new page gets the normal limits. Server-only, never sent as a list.
+ */
+const SPECIAL_LIMITS: Record<string, PageLimits> = {
+  // wert.web.id/stolid (owner's page, created 2026-12-18): 500 MB, no limit on files and links
+  "f026db19-43a9-415a-adfb-8f82a85db84d": { maxItems: null, maxBytes: 500 * 1024 * 1024 },
+};
+
+export function limitsFor(userId: string): PageLimits {
+  return SPECIAL_LIMITS[userId] ?? DEFAULT_LIMITS;
+}
+
+/**
+ * Page quota (normally 20 items and 100 MB; see limitsFor).
  *
  * Every route that adds an item first writes its row (an upload in progress is a row with status
  * "uploading" and the size it will have), then counts the page again and takes the row back if the
@@ -54,15 +67,15 @@ export async function getUsage(userId: string): Promise<Usage> {
  * page that is somehow already over its limits can still delete, replace with something smaller,
  * or add a link.
  */
-export function quotaError(total: Usage, own: Usage): string | null {
-  if (own.items > 0 && total.items > MAX_ITEMS) {
-    return `Batas ${MAX_ITEMS} file dan tautan sudah tercapai. Hapus yang tidak dipakai dulu.`;
+export function quotaError(total: Usage, own: Usage, limits: PageLimits = DEFAULT_LIMITS): string | null {
+  if (own.items > 0 && limits.maxItems != null && total.items > limits.maxItems) {
+    return `Batas ${limits.maxItems} file dan tautan sudah tercapai. Hapus yang tidak dipakai dulu.`;
   }
-  if (own.bytes > 0 && total.bytes > MAX_TOTAL_BYTES) {
-    const free = MAX_TOTAL_BYTES - (total.bytes - own.bytes);
+  if (own.bytes > 0 && total.bytes > limits.maxBytes) {
+    const free = limits.maxBytes - (total.bytes - own.bytes);
     return free > 0
       ? `Ruang penyimpanan tidak cukup: file ini ${formatBytes(own.bytes)}, sisa ruangmu ${formatBytes(free)}.`
-      : `Ruang penyimpanan ${formatBytes(MAX_TOTAL_BYTES)} sudah penuh. Hapus file yang sudah dicetak dulu.`;
+      : `Ruang penyimpanan ${formatBytes(limits.maxBytes)} sudah penuh. Hapus file yang sudah dicetak dulu.`;
   }
   return null;
 }
@@ -70,12 +83,12 @@ export function quotaError(total: Usage, own: Usage): string | null {
 /** Answer early, before anything is written, when adding `own` clearly won't fit. */
 export async function checkBeforeAdding(userId: string, own: Usage): Promise<string | null> {
   const usage = await getUsage(userId);
-  return quotaError({ items: usage.items + own.items, bytes: usage.bytes + own.bytes }, own);
+  return quotaError({ items: usage.items + own.items, bytes: usage.bytes + own.bytes }, own, limitsFor(userId));
 }
 
 /** Count again after this request's row is written; it is already part of the usage. */
 export async function checkAfterAdding(userId: string, own: Usage): Promise<string | null> {
-  return quotaError(await getUsage(userId), own);
+  return quotaError(await getUsage(userId), own, limitsFor(userId));
 }
 
 const ATTEMPTS = 4;

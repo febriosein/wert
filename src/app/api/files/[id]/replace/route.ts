@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getFileKind, sanitizeFilename } from "@/lib/utils";
-import { checkAfterAdding, getUsage, isLinkRow, quotaError } from "@/lib/storage/quota";
+import { checkAfterAdding, getUsage, isLinkRow, limitsFor, quotaError } from "@/lib/storage/quota";
 import { UPLOAD_EXTS, inspectUpload, parseUploadRequest, removeUpload, signedUploadUrl } from "@/lib/storage/direct-upload";
 
 /**
@@ -46,7 +46,7 @@ const sizeOf = (file: { ext?: string | null; storage_key?: string | null; size_b
 async function growthError(userId: string, oldBytes: number, newSize: number) {
   if (newSize <= oldBytes) return null;
   const usage = await getUsage(userId);
-  return quotaError({ items: usage.items, bytes: usage.bytes - oldBytes + newSize }, { items: 0, bytes: newSize });
+  return quotaError({ items: usage.items, bytes: usage.bytes - oldBytes + newSize }, { items: 0, bytes: newSize }, limitsFor(userId));
 }
 
 const NOT_FOUND = "File yang akan diganti tidak ditemukan.";

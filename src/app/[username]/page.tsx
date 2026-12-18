@@ -29,7 +29,7 @@ import { AddLinkDialog } from "@/components/AddLinkModal";
 import { useUploader } from "@/hooks/useUploader";
 import { usePreference } from "@/hooks/useClientStore";
 import { isLinkItem, isImageExt, UPLOAD_ACCEPT, type FileItem } from "@/lib/file-types";
-import { MAX_ITEMS, MAX_TOTAL_BYTES } from "@/lib/limits";
+import { DEFAULT_LIMITS, type PageLimits } from "@/lib/limits";
 import { supabaseClient } from "@/lib/supabase/client";
 import { rememberActiveUser, reopenViaHome } from "@/lib/client-session";
 import { cn, formatBytes } from "@/lib/utils";
@@ -40,6 +40,7 @@ interface PageProps {
 
 // In-memory cache per username so returning to this page is instant.
 const filesCache: Record<string, FileItem[]> = {};
+const limitsCache: Record<string, PageLimits> = {};
 
 type Filter = "all" | "docs" | "images" | "links";
 
@@ -50,6 +51,8 @@ export default function UserDashboardPage({ params }: PageProps) {
 
   const [files, setFiles] = useState<FileItem[]>(() => filesCache[username] ?? []);
   const [loading, setLoading] = useState(() => !filesCache[username]);
+  // This page's limits, from the server (a few pages have more room than the default)
+  const [limits, setLimits] = useState<PageLimits>(() => limitsCache[username] ?? DEFAULT_LIMITS);
   const [preview, setPreview] = useState<{ file: FileItem; autoPrint: boolean } | null>(null);
   const [deleteTargets, setDeleteTargets] = useState<FileItem[]>([]);
   const [replaceTarget, setReplaceTarget] = useState<FileItem | null>(null);
@@ -104,6 +107,10 @@ export default function UserDashboardPage({ params }: PageProps) {
         return;
       }
       rememberActiveUser(username);
+      if (data.limits && typeof data.limits.maxBytes === "number") {
+        limitsCache[username] = data.limits;
+        setLimits(data.limits);
+      }
       const fresh: FileItem[] = data.files || [];
 
       if (knownIds.current) {
@@ -223,9 +230,9 @@ export default function UserDashboardPage({ params }: PageProps) {
   }, [files, query, filter]);
 
   const totalSize = files.reduce((sum, f) => sum + (isLinkItem(f) ? 0 : f.size_bytes || 0), 0);
-  const storagePct = Math.min(100, (totalSize / MAX_TOTAL_BYTES) * 100);
+  const storagePct = Math.min(100, (totalSize / limits.maxBytes) * 100);
   // Links count toward the limit too, as on the server
-  const nearItemLimit = files.length >= MAX_ITEMS - 5;
+  const nearItemLimit = limits.maxItems != null && files.length >= limits.maxItems - 5;
 
   /* ---------------- actions ---------------- */
   const actions: FileActions = {
@@ -345,8 +352,8 @@ export default function UserDashboardPage({ params }: PageProps) {
             ) : (
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
                 <span className="tabular">
-                  {nearItemLimit ? `${files.length} dari ${MAX_ITEMS} item` : `${files.length} item`} ·{" "}
-                  {formatBytes(totalSize)} dari {formatBytes(MAX_TOTAL_BYTES)}
+                  {nearItemLimit ? `${files.length} dari ${limits.maxItems} item` : `${files.length} item`} ·{" "}
+                  {formatBytes(totalSize)} dari {formatBytes(limits.maxBytes)}
                 </span>
                 <div
                   role="meter"
