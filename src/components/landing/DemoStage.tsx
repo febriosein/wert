@@ -12,12 +12,12 @@ const STEPS = [
   {
     title: "Masukkan file dari HP atau laptop",
     body: "Tarik file ke halamanmu, atau scan QR di layar komputer toko lalu pilih file dari HP. HP tidak perlu login.",
-    alt: "Ilustrasi: file PDF dikirim dari HP dan langsung muncul di halaman wert.web.id/rani di browser.",
+    alt: "Ilustrasi: file PDF dikirim dari HP dan langsung muncul di halaman wert.web.id/budi di browser.",
   },
   {
     title: "Ketik namamu di komputer toko",
     body: "Buka wert.web.id/namamu, masukkan PIN kalau kamu memasangnya, dan semua file tugas langsung tampil.",
-    alt: "Ilustrasi: di komputer fotokopian, alamat wert.web.id/rani diketik, PIN dimasukkan, lalu daftar file tampil.",
+    alt: "Ilustrasi: di komputer fotokopian, alamat wert.web.id/budi diketik, PIN dimasukkan, lalu daftar file tampil.",
   },
   {
     title: "Cetak, lalu keluar",
@@ -309,7 +309,7 @@ function SceneUpload() {
       <div className="relative h-[62%] w-[60%] overflow-hidden rounded-xl border border-border bg-surface shadow-lg min-[420px]:h-[74%] min-[420px]:w-[58%]">
         <BrowserBar>
           <span className="text-muted-foreground">wert.web.id/</span>
-          <span className="font-semibold">rani</span>
+          <span className="font-semibold">budi</span>
         </BrowserBar>
         <div className="space-y-1.5 p-2.5 sm:p-3">
           <p className="text-[11px] font-bold sm:text-xs">File tugasmu</p>
@@ -356,7 +356,7 @@ function SceneOpen() {
           <BrowserBar>
             <span className="text-muted-foreground">wert.web.id/</span>
             <span className="demo-type font-semibold" style={{ "--type-steps": 4 } as CSSProperties}>
-              rani
+              budi
             </span>
             <span className="demo-caret h-3 w-px bg-foreground" />
           </BrowserBar>
