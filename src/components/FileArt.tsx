@@ -33,7 +33,7 @@ export function FileArt({ file }: { file: FileItem }) {
   const kind = kindOf(file);
   return (
     // Nudged up a little so the expiry chip in the bottom-left corner never covers the art.
-    <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center pb-[22%] pt-[3%]">
+    <div aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center pb-[15%] pt-[3%]">
       {kind === "pdf" ? (
         <PdfArt />
       ) : kind === "doc" ? (

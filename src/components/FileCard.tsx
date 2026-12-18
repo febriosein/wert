@@ -2,7 +2,6 @@
 
 import { useRef, useState, type PointerEvent } from "react";
 import {
-  Plus,
   MoreHorizontal,
   Printer,
   Download,
@@ -413,7 +412,7 @@ export function FileCard({ file, selected, onToggleSelect, selectionMode, fresh,
       )}
     >
       {/* Stage: tinted by file type, with the format-shaped art */}
-      <div ref={stageRef} className={cn("relative aspect-[5/4] w-full overflow-hidden [perspective:800px]", type.subtle)}>
+      <div ref={stageRef} className={cn("relative aspect-[16/10] w-full overflow-hidden [perspective:800px]", type.subtle)}>
         <div aria-hidden className="absolute inset-0 bg-dots opacity-70" />
         <div className="absolute inset-0 transition-transform duration-300 ease-[var(--ease-out)] [transform:rotateX(var(--rx,0deg))_rotateY(var(--ry,0deg))] motion-reduce:transition-none">
           <FileArt file={file} />
@@ -465,7 +464,7 @@ export function FileCard({ file, selected, onToggleSelect, selectionMode, fresh,
         <div className="relative z-10 mt-auto flex gap-2 pt-3">
           {isLink ? (
             <ButtonLink href={url} external variant="secondary" size="sm" className="min-w-0 flex-1" icon={<ExternalLink aria-hidden />}>
-              <span className="max-[359px]:sr-only">Buka</span>
+              Buka
             </ButtonLink>
           ) : kind === "archive" ? (
             <ButtonLink
@@ -475,7 +474,7 @@ export function FileCard({ file, selected, onToggleSelect, selectionMode, fresh,
               className="min-w-0 flex-1"
               icon={<Download aria-hidden />}
             >
-              <span className="max-[359px]:sr-only">Unduh</span>
+              Unduh
             </ButtonLink>
           ) : (
             <>
@@ -487,7 +486,7 @@ export function FileCard({ file, selected, onToggleSelect, selectionMode, fresh,
                 icon={<Printer aria-hidden />}
                 title={`Cetak ${file.display_name}`}
               >
-                <span className="max-[359px]:sr-only">Cetak</span>
+                Cetak
               </Button>
               <ButtonLink
                 href={`/api/files/${file.id}/download`}
@@ -495,7 +494,7 @@ export function FileCard({ file, selected, onToggleSelect, selectionMode, fresh,
                 size="sm"
                 aria-label={`Unduh ${file.display_name}`}
                 title="Unduh"
-                className="w-8 px-0 max-md:hidden"
+                className="w-8 px-0"
                 icon={<Download aria-hidden />}
               />
             </>
@@ -511,25 +510,5 @@ export function FileCard({ file, selected, onToggleSelect, selectionMode, fresh,
         </div>
       </div>
     </article>
-  );
-}
-
-/** First tile of the card grid: a big, friendly way to add more files. */
-export function AddFileCard({ onPick }: { onPick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onPick}
-      className="group relative flex w-full flex-col items-center justify-center gap-3 overflow-hidden rounded-2xl border-2 border-dashed border-border-strong/35 bg-surface/60 p-4 text-center transition-[border-color,background-color,translate] duration-300 ease-[var(--ease-out)] hover:-translate-y-1 hover:border-ring hover:bg-brand-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
-    >
-      <span aria-hidden className="absolute inset-0 bg-dots opacity-50" />
-      <span className="relative grid size-12 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-[0_3px_0_0_var(--primary-edge)] transition-[rotate,scale] duration-300 ease-[var(--ease-out)] group-hover:rotate-90 group-hover:scale-110 motion-reduce:transition-none">
-        <Plus className="size-6" aria-hidden />
-      </span>
-      <span className="relative">
-        <span className="block font-display text-base font-bold">Tambah file</span>
-        <span className="mt-0.5 block text-xs text-muted-foreground">atau tarik file ke mana saja di halaman ini</span>
-      </span>
-    </button>
   );
 }
