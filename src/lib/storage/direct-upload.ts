@@ -20,7 +20,7 @@ export interface UploadRequest {
 
 /** Reads and checks what the browser says it is about to upload. */
 export function parseUploadRequest(body: Record<string, unknown>, fallbackName = "dokumen"): UploadRequest | { error: string } {
-  const fileName = sanitizeFilename(typeof body.fileName === "string" && body.fileName ? body.fileName : fallbackName);
+  const fileName = sanitizeFilename(typeof body.fileName === "string" ? body.fileName : "", fallbackName);
   const fileSize = Number(body.fileSize);
   const ext = String(body.ext || fileName.split(".").pop() || "").toLowerCase();
   const mime = typeof body.mime === "string" && body.mime ? body.mime.slice(0, 200) : "application/octet-stream";

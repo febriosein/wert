@@ -403,6 +403,16 @@ function colorOf(el: Element | null, theme: Theme): string | null {
     hex = theme.get(alias[v] ?? v) ?? null;
   }
   if (!hex || !/^[0-9a-f]{6}$/i.test(hex)) return null;
+  // tint mixes toward white, shade toward black (table styles use them for row bands)
+  if (kid(c, "tint") || kid(c, "shade")) {
+    let rgb = [0, 2, 4].map((i) => parseInt(hex!.slice(i, i + 2), 16));
+    for (const m of kids(c)) {
+      const v = Math.min(1, Math.max(0, num(m.getAttribute("val"), 100000) / 100000));
+      if (m.localName === "tint") rgb = rgb.map((x) => x * v + 255 * (1 - v));
+      else if (m.localName === "shade") rgb = rgb.map((x) => x * v);
+    }
+    hex = rgb.map((x) => Math.round(x).toString(16).padStart(2, "0")).join("");
+  }
   const lumMod = kid(c, "lumMod");
   const lumOff = kid(c, "lumOff");
   if (lumMod || lumOff) {
@@ -435,6 +445,8 @@ interface SlideCtx {
   layoutPh: Element[];
   masterPh: Element[];
   masterTxStyles: Element | null;
+  /** Table styles of the presentation (ppt/tableStyles.xml) by styleId. */
+  tableStyles: Map<string, Element>;
 }
 
 function phKey(sp: Element) {
@@ -457,30 +469,51 @@ interface RunDefaults {
   bold: boolean;
   italic: boolean;
   color: string | null;
+  /** Inherited paragraph alignment (algn), e.g. "ctr" on a title slide. */
+  align: string | null;
+  /** Nearest inherited paragraph properties that say how bullets look (buNone/buChar/buAutoNum). */
+  bullet: Element | null;
 }
 
+const hasBulletRule = (p: Element | null) => !!p && !!(kid(p, "buNone") || kid(p, "buChar") || kid(p, "buAutoNum"));
+
 /**
- * Default run look for a paragraph level, inherited like PowerPoint does: the shape's own
- * lstStyle, then its layout and master placeholders, then the master text styles.
+ * Default look for a paragraph level, inherited like PowerPoint does: the shape's own
+ * lstStyle, then its layout and master placeholders, then the master text styles. A shape's
+ * style (p:style fontRef, e.g. white text on a filled shape) comes right after its own lstStyle.
  */
-function defaultRun(ctx: SlideCtx, sp: Element, inherited: Element[], lvl: number): RunDefaults {
+function defaultRun(ctx: SlideCtx, sp: Element, inherited: Element[], lvl: number, styleColor: string | null = null): RunDefaults {
   const key = phKey(sp);
   const isTitle = !!key && ["title", "ctrTitle"].includes(key.type);
   const styleName = !key ? "otherStyle" : isTitle ? "titleStyle" : "bodyStyle";
   const level = `lvl${lvl + 1}pPr`;
-  const chain = [
-    ...[sp, ...inherited].map((owner) => kid(kid(first(owner, "lstStyle"), level), "defRPr")),
-    kid(kid(kid(ctx.masterTxStyles, styleName), level), "defRPr"),
-  ].filter((d): d is Element => !!d);
+  const levels = [
+    ...[sp, ...inherited].map((owner) => kid(first(owner, "lstStyle"), level)),
+    kid(kid(ctx.masterTxStyles, styleName), level),
+  ];
+  const chain = levels.map((p) => kid(p, "defRPr")).filter((d): d is Element => !!d);
   const pick = (name: string) => chain.map((d) => d.getAttribute(name)).find((v) => v != null) ?? null;
   const sz = pick("sz");
-  const colored = chain.find((d) => kid(d, "solidFill"));
+  const colorIn = (p: Element | null) => colorOf(kid(kid(p, "defRPr"), "solidFill"), ctx.theme);
+  const [own, ...rest] = levels;
   return {
     size: sz ? num(sz) : !key ? 1800 : isTitle ? 4400 : 2800 - Math.min(lvl, 4) * 200,
     bold: pick("b") === "1",
     italic: pick("i") === "1",
-    color: colored ? colorOf(kid(colored, "solidFill"), ctx.theme) : null,
+    color: colorIn(own) ?? styleColor ?? rest.map(colorIn).find(Boolean) ?? null,
+    align: levels.map((p) => p?.getAttribute("algn")).find((v) => v != null) ?? null,
+    bullet: levels.find(hasBulletRule) ?? null,
   };
+}
+
+/** Symbol-font bullets drawn with a plain font: what they look like in PowerPoint. */
+const SYMBOL_BULLETS: Record<string, string> = { "§": "▪", Ø: "➢", ü: "✓", q: "❑", v: "❖", l: "●", n: "■", o: "○", "Ú": "➔" };
+
+function bulletText(rule: Element): string {
+  const bu = kid(rule, "buChar");
+  const ch = attr(bu, "char") || "•";
+  const font = attr(kid(rule, "buFont"), "typeface") || "";
+  return /wingdings|symbol|webdings/i.test(font) ? SYMBOL_BULLETS[ch] ?? "•" : ch;
 }
 
 async function mediaUrl(ctx: SlideCtx, path: string): Promise<string | null> {
@@ -508,7 +541,14 @@ function boxStyle(b: Box, ctx: SlideCtx) {
   }`;
 }
 
-function renderText(ctx: SlideCtx, sp: Element, txBody: Element, inherited: Element[], isPlaceholder: boolean) {
+function renderText(
+  ctx: SlideCtx,
+  sp: Element,
+  txBody: Element,
+  inherited: Element[],
+  isPlaceholder: boolean,
+  styleColor: string | null = null
+) {
   const bodyPr = kid(txBody, "bodyPr");
   const scale = num(attr(kid(bodyPr, "normAutofit"), "fontScale"), 100000) / 100000;
   const paragraphs: string[] = [];
@@ -516,9 +556,9 @@ function renderText(ctx: SlideCtx, sp: Element, txBody: Element, inherited: Elem
   for (const p of kids(txBody, "p")) {
     const pPr = kid(p, "pPr");
     const lvl = num(pPr?.getAttribute("lvl"));
-    const def = defaultRun(ctx, sp, inherited, lvl);
+    const def = defaultRun(ctx, sp, inherited, lvl, styleColor);
     const base = def.size * scale;
-    const algn = pPr?.getAttribute("algn");
+    const algn = pPr?.getAttribute("algn") ?? def.align;
     const align = algn === "ctr" ? "center" : algn === "r" ? "right" : algn === "just" ? "justify" : "left";
 
     const runs: string[] = [];
@@ -545,16 +585,17 @@ function renderText(ctx: SlideCtx, sp: Element, txBody: Element, inherited: Elem
       runs.push(`<span style="${css.join(";")}">${esc(kid(r, "t")?.textContent ?? "")}</span>`);
     }
 
-    // Bullets: explicit buChar/buAutoNum, or the body-placeholder default unless buNone
+    // Bullets: the paragraph's own rule, else the inherited one (layout/master), else the
+    // body-placeholder default
     let bullet = "";
     const hasText = runs.some((x) => x !== "<br>");
-    if (hasText && !kid(pPr, "buNone")) {
-      const buChar = attr(kid(pPr, "buChar"), "char");
-      const autoNum = kid(pPr, "buAutoNum");
+    const rule = hasBulletRule(pPr) ? pPr : def.bullet;
+    if (hasText && rule) {
+      if (kid(rule, "buAutoNum")) bullet = `${++bulletNo}.`;
+      else if (kid(rule, "buChar")) bullet = bulletText(rule);
+    } else if (hasText && isPlaceholder) {
       const key = phKey(sp);
-      if (autoNum) bullet = `${++bulletNo}.`;
-      else if (buChar) bullet = buChar;
-      else if (isPlaceholder && key && ["body", "obj"].includes(key.type)) bullet = "•";
+      if (key && ["body", "obj"].includes(key.type)) bullet = "•";
     }
 
     const fs = cqw((firstSize / 100) * EMU_PER_PT, ctx.cx);
@@ -574,6 +615,89 @@ function renderText(ctx: SlideCtx, sp: Element, txBody: Element, inherited: Elem
     padding: `${ins("tIns", 45720)} ${ins("rIns", 91440)} ${ins("bIns", 45720)} ${ins("lIns", 91440)}`,
     html: paragraphs.join(""),
   };
+}
+
+/**
+ * Parts of a table style that apply to one cell, in the order PowerPoint layers them (later
+ * ones win): whole table, row/column bands, then last/first column, last/first row.
+ */
+function tableParts(tblPr: Element | null, r: number, c: number, rows: number, cols: number): string[] {
+  const on = (name: string) => ["1", "true"].includes(tblPr?.getAttribute(name) ?? "");
+  const [firstRow, lastRow, firstCol, lastCol] = [on("firstRow"), on("lastRow"), on("firstCol"), on("lastCol")];
+  const parts = ["wholeTbl"];
+  const bandRow = r - (firstRow ? 1 : 0);
+  if (on("bandRow") && bandRow >= 0 && !(lastRow && r === rows - 1)) parts.push(bandRow % 2 === 0 ? "band1H" : "band2H");
+  const bandCol = c - (firstCol ? 1 : 0);
+  if (on("bandCol") && bandCol >= 0 && !(lastCol && c === cols - 1)) parts.push(bandCol % 2 === 0 ? "band1V" : "band2V");
+  if (lastCol && c === cols - 1) parts.push("lastCol");
+  if (firstCol && c === 0) parts.push("firstCol");
+  if (lastRow && r === rows - 1) parts.push("lastRow");
+  if (firstRow && r === 0) parts.push("firstRow");
+  return parts;
+}
+
+interface CellLook {
+  fill: string | null;
+  color: string | null;
+  bold: boolean;
+  borders: Record<string, string>;
+}
+
+const BORDER_SIDES: [string, string[]][] = [
+  ["insideH", ["top", "bottom"]],
+  ["insideV", ["left", "right"]],
+  ["top", ["top"]],
+  ["bottom", ["bottom"]],
+  ["left", ["left"]],
+  ["right", ["right"]],
+];
+
+/** Fill, text colour/weight and borders a table style gives a cell. */
+function cellLook(style: Element | undefined, parts: string[], ctx: SlideCtx): CellLook {
+  const look: CellLook = { fill: null, color: null, bold: false, borders: {} };
+  if (!style) return look;
+  for (const name of parts) {
+    const part = kid(style, name);
+    if (!part) continue;
+    const tcStyle = kid(part, "tcStyle");
+    const fill = kid(tcStyle, "fill");
+    if (fill) look.fill = kid(fill, "noFill") ? null : colorOf(kid(fill, "solidFill"), ctx.theme) ?? look.fill;
+    const fillRef = kid(tcStyle, "fillRef");
+    if (fillRef) look.fill = colorOf(fillRef, ctx.theme) ?? look.fill;
+    const bdr = kid(tcStyle, "tcBdr");
+    for (const [edge, sides] of BORDER_SIDES) {
+      const ln = kid(kid(bdr, edge), "ln");
+      if (!ln) continue;
+      const color = kid(ln, "noFill") ? null : colorOf(kid(ln, "solidFill"), ctx.theme);
+      const line = color ? `${cqw(Math.max(num(ln.getAttribute("w"), 12700), 6350), ctx.cx)} solid ${color}` : "none";
+      for (const side of sides) look.borders[side] = line;
+    }
+    const tx = kid(part, "tcTxStyle");
+    if (tx) {
+      look.color = colorOf(tx, ctx.theme) ?? colorOf(kid(tx, "fontRef"), ctx.theme) ?? look.color;
+      const b = tx.getAttribute("b");
+      if (b) look.bold = b === "on";
+    }
+  }
+  return look;
+}
+
+/** A table cell paragraph's runs, keeping their own bold/italic/colour. */
+function cellRuns(p: Element, ctx: SlideCtx): string {
+  return kids(p)
+    .filter((r) => r.localName === "r" || r.localName === "fld")
+    .map((r) => {
+      const rPr = kid(r, "rPr");
+      const css: string[] = [];
+      if (rPr?.getAttribute("b") === "1") css.push("font-weight:700");
+      if (rPr?.getAttribute("b") === "0") css.push("font-weight:400");
+      if (rPr?.getAttribute("i") === "1") css.push("font-style:italic");
+      const color = colorOf(kid(rPr, "solidFill"), ctx.theme);
+      if (color) css.push(`color:${color}`);
+      const text = esc(kid(r, "t")?.textContent ?? "");
+      return css.length ? `<span style="${css.join(";")}">${text}</span>` : text;
+    })
+    .join("");
 }
 
 async function renderShapes(ctx: SlideCtx, spTree: Element, rels: Map<string, Rel>, tx: Tx): Promise<string> {
@@ -643,7 +767,9 @@ async function renderShapes(ctx: SlideCtx, spTree: Element, rels: Map<string, Re
       const txBody = kid(el, "txBody");
       let content = "";
       if (txBody && all(txBody, "t").some((t) => (t.textContent || "").trim())) {
-        const t = renderText(ctx, el, txBody, inherited, !!key);
+        // A shape's style sets its text colour (white on the default filled shapes)
+        const styleColor = colorOf(first(kid(el, "style"), "fontRef"), ctx.theme);
+        const t = renderText(ctx, el, txBody, inherited, !!key, styleColor);
         css.push(`justify-content:${t.justify}`, `padding:${t.padding}`);
         content = t.html;
       }
@@ -669,24 +795,37 @@ async function renderShapes(ctx: SlideCtx, spTree: Element, rels: Map<string, Re
       const box = applyTx(b0, tx);
       const tbl = first(el, "tbl");
       if (tbl) {
-        const rows = kids(tbl, "tr")
+        const tblPr = kid(tbl, "tblPr");
+        const style = ctx.tableStyles.get(kid(tblPr, "tableStyleId")?.textContent?.trim() || "");
+        const trs = kids(tbl, "tr");
+        const nCols = Math.max(...trs.map((tr) => kids(tr, "tc").length), 0);
+        const rows = trs
           .map(
-            (tr) =>
+            (tr, r) =>
               `<tr>${kids(tr, "tc")
-                .map((tc) => {
+                .map((tc, c) => {
                   if (tc.getAttribute("hMerge") === "1" || tc.getAttribute("vMerge") === "1") return "";
                   const span = `${tc.getAttribute("gridSpan") ? ` colspan="${tc.getAttribute("gridSpan")}"` : ""}${tc.getAttribute("rowSpan") ? ` rowspan="${tc.getAttribute("rowSpan")}"` : ""}`;
-                  const bg = colorOf(kid(kid(tc, "tcPr"), "solidFill"), ctx.theme);
+                  const look = cellLook(style, tableParts(tblPr, r, c, trs.length, nCols), ctx);
+                  // The cell's own fill wins over the table style
+                  const tcPr = kid(tc, "tcPr");
+                  const fill = kid(tcPr, "noFill") ? null : colorOf(kid(tcPr, "solidFill"), ctx.theme) ?? look.fill;
+                  const paras = kids(kid(tc, "txBody"), "p");
+                  const algn = attr(kid(paras[0] ?? null, "pPr"), "algn");
                   const sz = attr(first(tc, "rPr"), "sz");
-                  const text = kids(kid(tc, "txBody"), "p")
-                    .map((p) => esc(all(p, "t").map((t) => t.textContent || "").join("")))
-                    .join("<br>");
-                  return `<td${span} style="font-size:${cqw((num(sz, 1400) / 100) * EMU_PER_PT, ctx.cx)}${bg ? `;background:${bg}` : ""}">${text}</td>`;
+                  const css = [`font-size:${cqw((num(sz, 1800) / 100) * EMU_PER_PT, ctx.cx)}`];
+                  if (fill) css.push(`background:${fill}`);
+                  if (look.color) css.push(`color:${look.color}`);
+                  if (look.bold) css.push("font-weight:700");
+                  if (algn === "ctr" || algn === "r") css.push(`text-align:${algn === "ctr" ? "center" : "right"}`);
+                  for (const [side, line] of Object.entries(look.borders)) css.push(`border-${side}:${line}`);
+                  const text = paras.map((p) => cellRuns(p, ctx)).join("<br>");
+                  return `<td${span} style="${css.join(";")}">${text}</td>`;
                 })
                 .join("")}</tr>`
           )
           .join("");
-        out.push(`<div class="el" style="${boxStyle(box, ctx)}"><table class="tbl">${rows}</table></div>`);
+        out.push(`<div class="el" style="${boxStyle(box, ctx)}"><table class="tbl${style ? " styled" : ""}">${rows}</table></div>`);
       } else {
         // Charts, SmartArt, embedded objects: say there is something here
         out.push(`<div class="el ph" style="${boxStyle(box, ctx)}"><span>Grafik / diagram</span></div>`);
@@ -738,6 +877,8 @@ export async function renderPptx(data: ArrayBuffer): Promise<RenderedDoc> {
     return cache.get(path)!;
   };
   const placeholders = (doc: Document | null) => all(first(doc, "spTree"), "sp").filter((s) => phKey(s));
+  const tableStyleDoc = await readXml(zip, "ppt/tableStyles.xml");
+  const tableStyles = new Map(all(tableStyleDoc, "tblStyle").map((s) => [s.getAttribute("styleId") || "", s] as const));
 
   const slides: string[] = [];
   for (const [i, path] of slidePaths.entries()) {
@@ -766,6 +907,7 @@ export async function renderPptx(data: ArrayBuffer): Promise<RenderedDoc> {
       layoutPh: placeholders(layout),
       masterPh: placeholders(master),
       masterTxStyles: first(master, "txStyles"),
+      tableStyles,
     };
     const bg = await backgroundOf(ctx, [
       [slide, slideRels],
@@ -790,6 +932,7 @@ body { margin: 0; padding: 16px; background: #eef1ef; font-family: Calibri, 'Seg
 .ph { justify-content: center; align-items: center; border: 1px dashed #9aa5a0; color: #5b6660; font-size: 1.4cqw; background: rgba(255,255,255,.6); }
 .tbl { width: 100%; height: 100%; border-collapse: collapse; }
 .tbl td { border: 1px solid #b8c2bd; padding: 0.4cqw 0.8cqw; vertical-align: top; }
+.tbl.styled td { border: none; }
 .no { position: absolute; right: 1cqw; bottom: 0.8cqw; font-size: 1.1cqw; color: #8a948f; }
 @page { size: landscape; margin: 8mm; }
 @media print {

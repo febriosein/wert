@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { contentDisposition } from "@/lib/utils";
 
 interface RouteProps {
   params: Promise<{ id: string }>;
@@ -14,15 +15,7 @@ const RAW_TYPES: Record<string, string> = {
   zip: "application/zip",
 };
 
-/**
- * Content-Disposition that never throws: header values must be Latin-1, so a name such as
- * "Laporan – Bab 2.pdf" or one with an emoji used to make the whole route fail with a 500.
- * The plain filename gets a safe ASCII copy; filename* carries the real UTF-8 name.
- */
-function inlineDisposition(name: string) {
-  const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
-  return `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
-}
+const inlineDisposition = (name: string) => contentDisposition("inline", name);
 
 /**
  * GET /api/files/[id]/preview: same-origin preview data for the file page.

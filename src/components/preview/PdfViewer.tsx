@@ -123,6 +123,14 @@ export function PdfViewer({
   );
 }
 
+/** The nearest ancestor that scrolls vertically, or null for the page itself. */
+function scrollParent(el: HTMLElement): HTMLElement | null {
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    if (/(auto|scroll|overlay)/.test(getComputedStyle(node).overflowY)) return node;
+  }
+  return null;
+}
+
 function PdfPage({
   doc,
   pageNumber,
@@ -140,11 +148,16 @@ function PdfPage({
   const [drawn, setDrawn] = useState(false);
   const cssHeight = Math.round((cssWidth * size.h) / size.w);
 
-  // Render only around the viewport; release far-away pages.
+  // Render only around the visible part of the scroll area; release far-away pages. The scroll
+  // area itself must be the observer's root: measured against the window, the margin is cut off
+  // by the dialog's scroll box and pages would only draw once already on screen.
   useEffect(() => {
     const el = boxRef.current;
     if (!el) return;
-    const io = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { rootMargin: "1200px 0px" });
+    const io = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), {
+      root: scrollParent(el),
+      rootMargin: "1200px 0px",
+    });
     io.observe(el);
     return () => io.disconnect();
   }, []);

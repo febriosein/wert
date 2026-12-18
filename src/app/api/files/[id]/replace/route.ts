@@ -129,7 +129,7 @@ export async function PUT(req: NextRequest, { params }: RouteProps) {
     }
 
     const fallbackName = `dokumen.${ext}`;
-    const displayName = sanitizeFilename(typeof body.fileName === "string" && body.fileName ? body.fileName : fallbackName);
+    const displayName = sanitizeFilename(typeof body.fileName === "string" ? body.fileName : "", fallbackName);
     const mime = typeof body.mime === "string" && body.mime ? body.mime.slice(0, 200) : "application/octet-stream";
 
     // Swap only if nobody replaced the file in the meantime.

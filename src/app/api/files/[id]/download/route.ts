@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSession } from "@/lib/auth/session";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { contentDisposition } from "@/lib/utils";
 
 interface RouteProps {
   params: Promise<{ id: string }>;
@@ -53,15 +54,16 @@ export async function GET(req: NextRequest, { params }: RouteProps) {
       }
 
       const headers = new Headers();
-      headers.set("Content-Disposition", `attachment; filename="${downloadFilename}"`);
-      headers.set("Content-Type", fileBlob.type || "application/octet-stream");
+      // Safe for any name (a raw "Laporan – Bab 2.pdf" in a header makes the response fail)
+      headers.set("Content-Disposition", contentDisposition("attachment", downloadFilename || "file"));
+      headers.set("Content-Type", file.mime || fileBlob.type || "application/octet-stream");
       headers.set("Cache-Control", "private, no-store");
 
       return new NextResponse(fileBlob, { status: 200, headers });
     }
 
     return NextResponse.redirect(signedData.signedUrl);
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Gagal mengunduh file" }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: (err instanceof Error && err.message) || "Gagal mengunduh file" }, { status: 500 });
   }
 }

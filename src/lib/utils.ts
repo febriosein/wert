@@ -66,14 +66,39 @@ export function formatCountdown(expiresAt?: string | Date | null): {
   };
 }
 
+const MAX_NAME_LENGTH = 150;
+
 /**
- * Clean & sanitize filename for display and storage
+ * A file's display name as the user wrote it: spaces, brackets and every language stay. Only
+ * what could do harm goes: control characters and invisible direction marks (which can make
+ * "tugas‮fdp.exe" read as a PDF), path separators and the characters Windows forbids in file
+ * names, so a downloaded copy saves cleanly. Storage keys never use this name.
  */
-export function sanitizeFilename(filename: string): string {
-  return filename
-    .replace(/[^a-zA-Z0-9._-]/g, "_")
-    .replace(/_{2,}/g, "_")
-    .trim();
+export function sanitizeFilename(filename: string, fallback = "dokumen"): string {
+  const cleaned = filename
+    .normalize("NFC")
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .replace(/\s+/g, " ")
+    .replace(/ (\.[^. ]+)$/, "$1") // "rapat tim .pptx" → "rapat tim.pptx"
+    .trim()
+    .replace(/^\.+/, "");
+  if (!cleaned) return fallback;
+  if (cleaned.length <= MAX_NAME_LENGTH) return cleaned;
+  // Shorten without losing the extension
+  const dot = cleaned.lastIndexOf(".");
+  const ext = dot > 0 && cleaned.length - dot <= 10 ? cleaned.slice(dot) : "";
+  return cleaned.slice(0, MAX_NAME_LENGTH - ext.length).trimEnd() + ext;
+}
+
+/**
+ * Content-Disposition that never throws: header values must be Latin-1, so a name such as
+ * "Laporan – Bab 2.pdf" or one with an emoji would make the response fail. The plain filename
+ * gets a safe ASCII copy; filename* carries the real UTF-8 name, which browsers use.
+ */
+export function contentDisposition(type: "inline" | "attachment", name: string) {
+  const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+  return `${type}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
 /**
