@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { RESERVATION_TTL_MS } from "@/lib/limits";
 
 export interface PurgeOptions {
   userId?: string;
@@ -15,7 +16,7 @@ export interface PurgeResult {
 
 /**
  * Purges expired files from both Supabase Storage buckets ('uploads' and 'derived')
- * and the database 'files' table.
+ * and the database 'files' table, along with upload reservations that were never completed.
  * If userId is passed, only purges expired files belonging to that user.
  */
 export async function purgeExpiredFiles(options?: PurgeOptions): Promise<PurgeResult> {
@@ -32,12 +33,31 @@ export async function purgeExpiredFiles(options?: PurgeOptions): Promise<PurgeRe
     query = query.eq("user_id", options.userId);
   }
 
-  const { data: expiredFiles, error: fetchError } = await query.limit(limit);
+  const { data: expired, error: fetchError } = await query.limit(limit);
 
   if (fetchError) {
     console.error("[Purge] Failed to fetch expired files:", fetchError);
     return { deletedFilesCount: 0, timestamp: now };
   }
+
+  // Uploads reserved by /api/files/init that never completed (their signed URL has expired)
+  let staleQuery = supabaseAdmin
+    .from("files")
+    .select("id, storage_key, pdf_key, docx_key, preview_key")
+    .eq("status", "uploading")
+    .lt("created_at", new Date(Date.now() - RESERVATION_TTL_MS).toISOString());
+
+  if (options?.userId) {
+    staleQuery = staleQuery.eq("user_id", options.userId);
+  }
+
+  const { data: stale, error: staleError } = await staleQuery.limit(limit);
+  if (staleError) {
+    console.error("[Purge] Failed to fetch stale uploads:", staleError);
+  }
+
+  const seen = new Set<string>();
+  const expiredFiles = [...(expired ?? []), ...(stale ?? [])].filter((f) => !seen.has(f.id) && !!seen.add(f.id));
 
   let deletedFilesCount = 0;
 

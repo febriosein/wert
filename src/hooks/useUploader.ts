@@ -16,7 +16,7 @@ export interface UploadItem {
 }
 
 interface UploaderOptions {
-  /** Upload through the phone QR token route instead of the signed-URL flow. */
+  /** Upload for a phone QR session (no login) instead of the signed-in page. */
   token?: string;
   /** Replace an existing file instead of adding a new one. */
   replaceFileId?: string;
@@ -42,9 +42,51 @@ export function preflightError(file: File): string | null {
   return null;
 }
 
+interface Reservation {
+  fileId?: string;
+  storageKey?: string;
+  signedUrl: string;
+}
+
+interface Endpoint {
+  url: string;
+  method: "POST" | "PUT" | "DELETE";
+}
+
+/**
+ * Every upload goes straight to storage through a signed URL, in three steps on the server:
+ * reserve (place on the page + signed URL), complete (check what was stored), cancel.
+ */
+function endpointsFor(token?: string, replaceFileId?: string) {
+  if (replaceFileId) {
+    const url = `/api/files/${replaceFileId}/replace`;
+    return {
+      reserve: { url, method: "POST" } as Endpoint,
+      complete: { url, method: "PUT" } as Endpoint,
+      cancel: (): Endpoint => ({ url, method: "DELETE" }),
+    };
+  }
+  if (token) {
+    const url = `/api/u/${token}/upload`;
+    return {
+      reserve: { url, method: "POST" } as Endpoint,
+      complete: { url, method: "PUT" } as Endpoint,
+      cancel: (): Endpoint => ({ url, method: "DELETE" }),
+    };
+  }
+  return {
+    reserve: { url: "/api/files/init", method: "POST" } as Endpoint,
+    complete: { url: "/api/files/complete", method: "POST" } as Endpoint,
+    cancel: (r: Reservation): Endpoint => ({ url: `/api/files/${r.fileId}`, method: "DELETE" }),
+  };
+}
+
 export function useUploader({ token, replaceFileId, onUploaded }: UploaderOptions = {}) {
   const [items, setItems] = useState<UploadItem[]>([]);
   const controllers = useRef(new Map<string, AbortController>());
+  // Upload reservations are requested one at a time (the uploads themselves still run together),
+  // so each one sees the space the previous one took instead of being refused with it near the limit.
+  const reservations = useRef<Promise<unknown>>(Promise.resolve());
   const onUploadedRef = useRef(onUploaded);
   useEffect(() => {
     onUploadedRef.current = onUploaded;
@@ -80,80 +122,72 @@ export function useUploader({ token, replaceFileId, onUploaded }: UploaderOption
 
       patch(item.id, { status: "uploading", progress: 5 });
 
+      const api = endpointsFor(token, replaceFileId);
+      const send = (route: Endpoint, body: Record<string, unknown>, keepalive = false) =>
+        fetch(route.url, {
+          method: route.method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          keepalive,
+        });
+
+      // What the server prepared for this upload; given back if the upload doesn't finish.
+      let reserved: Reservation | null = null;
+
       try {
-        if (replaceFileId || token) {
-          // Form upload (replace, or phone QR route)
-          const formData = new FormData();
-          formData.append("file", item.file);
-          await new Promise<void>((resolve, reject) => {
-            const xhr = new XMLHttpRequest();
-            xhr.open(replaceFileId ? "PUT" : "POST", replaceFileId ? `/api/files/${replaceFileId}/replace` : `/api/u/${token}/upload`);
-            xhr.upload.onprogress = (e) => {
-              if (e.lengthComputable) patch(item.id, { progress: Math.round(5 + (e.loaded / e.total) * 90) });
-            };
-            xhr.onload = () => {
-              let data: { error?: string } = {};
-              try {
-                data = JSON.parse(xhr.responseText || "{}");
-              } catch {
-                /* non-JSON */
-              }
-              if (xhr.status >= 200 && xhr.status < 300) resolve();
-              else reject(new Error(data.error || `Upload gagal (kode ${xhr.status}).`));
-            };
-            xhr.onerror = () => reject(new Error("Koneksi terputus. Periksa internet lalu coba lagi."));
-            xhr.onabort = () => reject(new DOMException("aborted", "AbortError"));
-            controller.signal.addEventListener("abort", () => xhr.abort());
-            xhr.send(formData);
-          });
-        } else {
-          // A) Ask the server for a signed upload URL
-          const initRes = await fetch("/api/files/init", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ fileName: item.file.name, fileSize: item.file.size, ext, mime: item.file.type }),
-            signal: controller.signal,
-          });
-          const initData = await initRes.json();
-          if (!initRes.ok) throw new Error(initData.error || "Upload tidak bisa dimulai.");
-          patch(item.id, { progress: 10 });
+        // A) Ask the server to reserve the file's place and give a signed upload URL. Reservations
+        // are made one at a time, and never aborted mid-request: one made after a cancel must still
+        // come back so it can be given back.
+        const reserve = async () => {
+          if (controller.signal.aborted) throw new DOMException("aborted", "AbortError");
+          const res = await send(api.reserve, { fileName: item.file.name, fileSize: item.file.size, ext, mime: item.file.type });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || "Upload tidak bisa dimulai.");
+          return data as Reservation;
+        };
+        const pending = reservations.current.then(reserve, reserve);
+        reservations.current = pending.catch(() => {});
+        reserved = await pending;
+        if (controller.signal.aborted) throw new DOMException("aborted", "AbortError");
+        patch(item.id, { progress: 10 });
 
-          // B) Upload the bytes straight to storage with real progress
-          await new Promise<void>((resolve, reject) => {
-            const xhr = new XMLHttpRequest();
-            xhr.open("PUT", initData.signedUrl);
-            xhr.setRequestHeader("Content-Type", item.file.type || "application/octet-stream");
-            xhr.upload.onprogress = (e) => {
-              if (e.lengthComputable) patch(item.id, { progress: Math.round(10 + (e.loaded / e.total) * 85) });
-            };
-            xhr.onload = () =>
-              xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Penyimpanan menolak file (kode ${xhr.status}).`));
-            xhr.onerror = () => reject(new Error("Koneksi terputus. Periksa internet lalu coba lagi."));
-            xhr.onabort = () => reject(new DOMException("aborted", "AbortError"));
-            controller.signal.addEventListener("abort", () => xhr.abort());
-            xhr.send(item.file);
-          });
+        // B) Upload the bytes straight to storage with real progress (they never pass through our
+        // server, whose functions accept at most 4.5 MB)
+        const signedUrl = reserved.signedUrl;
+        await new Promise<void>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open("PUT", signedUrl);
+          xhr.setRequestHeader("Content-Type", item.file.type || "application/octet-stream");
+          xhr.upload.onprogress = (e) => {
+            if (e.lengthComputable) patch(item.id, { progress: Math.round(10 + (e.loaded / e.total) * 85) });
+          };
+          xhr.onload = () =>
+            xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Penyimpanan menolak file (kode ${xhr.status}).`));
+          xhr.onerror = () => reject(new Error("Koneksi terputus. Periksa internet lalu coba lagi."));
+          xhr.onabort = () => reject(new DOMException("aborted", "AbortError"));
+          controller.signal.addEventListener("abort", () => xhr.abort());
+          xhr.send(item.file);
+        });
 
-          // C) Register the file
-          const completeRes = await fetch("/api/files/complete", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              fileId: initData.fileId,
-              storageKey: initData.storageKey,
-              fileName: item.file.name,
-              size: item.file.size,
-              ext,
-              mime: item.file.type,
-            }),
-          });
-          const completeData = await completeRes.json();
-          if (!completeRes.ok) throw new Error(completeData.error || "File terkirim, tapi gagal disimpan.");
-        }
+        // C) Let the server check the stored file and add it to the page
+        const completeRes = await send(api.complete, {
+          fileId: reserved.fileId,
+          storageKey: reserved.storageKey,
+          fileName: item.file.name,
+          mime: item.file.type,
+        });
+        const completeData = await completeRes.json().catch(() => ({}));
+        if (!completeRes.ok) throw new Error(completeData.error || "File terkirim, tapi gagal disimpan.");
+        reserved = null;
 
         patch(item.id, { status: "done", progress: 100 });
         onUploadedRef.current?.({ ...item, status: "done", progress: 100 });
       } catch (err) {
+        if (reserved) {
+          // Give the reserved place back now instead of when it expires.
+          const cancel = api.cancel(reserved);
+          void send(cancel, { fileId: reserved.fileId, storageKey: reserved.storageKey }, true).catch(() => {});
+        }
         if (err instanceof DOMException && err.name === "AbortError") {
           setItems((prev) => prev.filter((i) => i.id !== item.id));
           return;

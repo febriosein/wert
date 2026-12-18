@@ -30,7 +30,7 @@ export interface FileItem {
 /** Extensions accepted by the upload API (keep in sync with /api/files). */
 export const UPLOAD_EXTS = ["pdf", "docx", "xlsx", "pptx", "jpg", "jpeg", "png", "heic", "zip"];
 export const UPLOAD_ACCEPT = UPLOAD_EXTS.map((e) => `.${e}`).join(",");
-export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+export { MAX_UPLOAD_BYTES } from "@/lib/limits";
 
 export interface FileLike {
   ext?: string | null;

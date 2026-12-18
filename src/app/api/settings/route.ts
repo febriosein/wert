@@ -3,6 +3,8 @@ import { getCurrentSession, destroySession, namesOtherPage, OTHER_PAGE_ERROR } f
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { verifyPin } from "@/lib/auth/pin";
 import { purgeExpiredFiles } from "@/lib/storage/purge";
+import { getUsage } from "@/lib/storage/quota";
+import { MAX_ITEMS, MAX_TOTAL_BYTES } from "@/lib/limits";
 
 /**
  * GET /api/settings: Account overview & quota stats
@@ -29,27 +31,18 @@ export async function GET() {
       return NextResponse.json({ error: "Pengguna tidak ditemukan." }, { status: 404 });
     }
 
-    const now = new Date().toISOString();
-
-    // Get active files count and total size
-    const { data: files } = await supabaseAdmin
-      .from("files")
-      .select("size_bytes")
-      .eq("user_id", session.userId)
-      .or(`expires_at.is.null,expires_at.gt.${now}`);
-
-    const filesCount = files ? files.length : 0;
-    const totalSizeBytes = files ? files.reduce((acc, f) => acc + (f.size_bytes || 0), 0) : 0;
+    // Same count the upload routes enforce: files and links, plus uploads in progress
+    const usage = await getUsage(session.userId);
 
     return NextResponse.json({
       username: user.username,
       hasPin: !!user.pin_hash,
       autoDeleteEnabled: user.auto_delete_enabled,
       createdAt: user.created_at,
-      filesCount,
-      totalSizeBytes,
-      maxFiles: 20,
-      maxSizeBytes: 100 * 1024 * 1024, // 100MB
+      filesCount: usage.items,
+      totalSizeBytes: usage.bytes,
+      maxFiles: MAX_ITEMS,
+      maxSizeBytes: MAX_TOTAL_BYTES,
     });
   } catch (err: unknown) {
     return NextResponse.json({ error: (err instanceof Error && err.message) || "Gagal mengambil pengaturan" }, { status: 500 });

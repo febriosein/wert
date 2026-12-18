@@ -29,6 +29,7 @@ import { AddLinkDialog } from "@/components/AddLinkModal";
 import { useUploader } from "@/hooks/useUploader";
 import { usePreference } from "@/hooks/useClientStore";
 import { isLinkItem, isImageExt, UPLOAD_ACCEPT, type FileItem } from "@/lib/file-types";
+import { MAX_ITEMS, MAX_TOTAL_BYTES } from "@/lib/limits";
 import { supabaseClient } from "@/lib/supabase/client";
 import { rememberActiveUser, reopenViaHome } from "@/lib/client-session";
 import { cn, formatBytes } from "@/lib/utils";
@@ -39,8 +40,6 @@ interface PageProps {
 
 // In-memory cache per username so returning to this page is instant.
 const filesCache: Record<string, FileItem[]> = {};
-const MAX_STORAGE_BYTES = 100 * 1024 * 1024;
-const MAX_FILE_COUNT = 20;
 
 type Filter = "all" | "docs" | "images" | "links";
 
@@ -224,8 +223,9 @@ export default function UserDashboardPage({ params }: PageProps) {
   }, [files, query, filter]);
 
   const totalSize = files.reduce((sum, f) => sum + (isLinkItem(f) ? 0 : f.size_bytes || 0), 0);
-  const storagePct = Math.min(100, (totalSize / MAX_STORAGE_BYTES) * 100);
-  const fileCount = files.filter((f) => !isLinkItem(f)).length;
+  const storagePct = Math.min(100, (totalSize / MAX_TOTAL_BYTES) * 100);
+  // Links count toward the limit too, as on the server
+  const nearItemLimit = files.length >= MAX_ITEMS - 5;
 
   /* ---------------- actions ---------------- */
   const actions: FileActions = {
@@ -345,8 +345,8 @@ export default function UserDashboardPage({ params }: PageProps) {
             ) : (
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
                 <span className="tabular">
-                  {files.length} item · {formatBytes(totalSize)} dari 100 MB
-                  {fileCount >= MAX_FILE_COUNT - 5 && ` · ${fileCount}/${MAX_FILE_COUNT} file`}
+                  {nearItemLimit ? `${files.length} dari ${MAX_ITEMS} item` : `${files.length} item`} ·{" "}
+                  {formatBytes(totalSize)} dari {formatBytes(MAX_TOTAL_BYTES)}
                 </span>
                 <div
                   role="meter"

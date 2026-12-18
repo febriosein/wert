@@ -334,8 +334,8 @@ export default function SettingsPage({ params }: PageProps) {
               <Row icon={<HardDrive />} title="Ruang terpakai" description={`${formatBytes(data.totalSizeBytes)} dari ${formatBytes(data.maxSizeBytes)}`}>
                 <Meter value={sizePct} label="Ruang terpakai" />
               </Row>
-              <Row icon={<HardDrive />} title="Jumlah file" description={`${data.filesCount} dari ${data.maxFiles} file`}>
-                <Meter value={filePct} label="Jumlah file" />
+              <Row icon={<HardDrive />} title="Jumlah item" description={`${data.filesCount} dari ${data.maxFiles} file dan tautan`}>
+                <Meter value={filePct} label="Jumlah item" />
               </Row>
             </Group>
 

@@ -3,8 +3,9 @@ import { getCurrentSession } from "@/lib/auth/session";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isValidWebUrl, normalizeUrl, getDefaultLinkTitle } from "@/lib/links";
 import { purgeExpiredFiles } from "@/lib/storage/purge";
+import { addWithinQuota, discardItem } from "@/lib/storage/quota";
 
-const MAX_ITEMS_PER_USER = 20;
+const LINK = { items: 1, bytes: 0 };
 
 /**
  * POST /api/files/link: Add a web/cloud link to the user's task list (Desktop)
@@ -35,20 +36,6 @@ export async function POST(req: NextRequest) {
     // Lazy cleanup: purge any expired files/links for this user
     await purgeExpiredFiles({ userId: session.userId }).catch(() => {});
 
-    // Check quota (maximum 20 items per user)
-    const now = new Date().toISOString();
-    const { count } = await supabaseAdmin
-      .from("files")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", session.userId)
-      .or(`expires_at.is.null,expires_at.gt.${now}`);
-
-    if ((count || 0) >= MAX_ITEMS_PER_USER) {
-      return NextResponse.json(
-        { error: "Batas maksimum 20 berkas/tautan per akun telah tercapai." },
-        { status: 400 }
-      );
-    }
 
     const title = customTitle && typeof customTitle === "string" && customTitle.trim()
       ? customTitle.trim().slice(0, 100)
@@ -61,7 +48,7 @@ export async function POST(req: NextRequest) {
       : null;
 
     // Resilient insert: use kind: "document" so it safely satisfies every schema constraint
-    const record: Record<string, any> = {
+    const record: Record<string, unknown> = {
       id: fileId,
       user_id: session.userId,
       display_name: title,
@@ -74,15 +61,26 @@ export async function POST(req: NextRequest) {
       expires_at: expiresAt,
     };
 
-    const { data: newFile, error: insertError } = await supabaseAdmin
+    // Add within the page's 20 files and links
+    const refusal = await addWithinQuota(
+      session.userId,
+      LINK,
+      () => supabaseAdmin.from("files").insert(record),
+      () => discardItem(fileId, null)
+    );
+    if (refusal) {
+      return NextResponse.json({ error: refusal }, { status: 400 });
+    }
+
+    const { data: newFile, error: readError } = await supabaseAdmin
       .from("files")
-      .insert(record)
       .select("*")
+      .eq("id", fileId)
       .single();
 
-    if (insertError || !newFile) {
+    if (readError || !newFile) {
       return NextResponse.json(
-        { error: insertError?.message || "Gagal menyimpan tautan ke antrean." },
+        { error: readError?.message || "Gagal menyimpan tautan ke antrean." },
         { status: 500 }
       );
     }
@@ -94,9 +92,9 @@ export async function POST(req: NextRequest) {
     };
 
     return NextResponse.json({ success: true, file: finalItem });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err.message || "Terjadi kesalahan saat menambahkan tautan." },
+      { error: (err instanceof Error && err.message) || "Terjadi kesalahan saat menambahkan tautan." },
       { status: 500 }
     );
   }

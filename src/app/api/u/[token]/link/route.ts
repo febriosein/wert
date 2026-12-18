@@ -3,12 +3,13 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { hashToken } from "@/lib/auth/session";
 import { isValidWebUrl, normalizeUrl, getDefaultLinkTitle } from "@/lib/links";
 import { purgeExpiredFiles } from "@/lib/storage/purge";
+import { addWithinQuota, discardItem } from "@/lib/storage/quota";
 
 interface RouteProps {
   params: Promise<{ token: string }>;
 }
 
-const MAX_ITEMS_PER_USER = 20;
+const LINK = { items: 1, bytes: 0 };
 
 /**
  * POST /api/u/[token]/link: Add a link from smartphone during active QR session
@@ -68,22 +69,10 @@ export async function POST(req: NextRequest, { params }: RouteProps) {
       );
     }
 
-    const user = uploadToken.users as any;
+    const user = uploadToken.users as unknown as { id: string; username: string; auto_delete_enabled: boolean };
 
     // Check user active files and capacity limit
     await purgeExpiredFiles({ userId: user.id }).catch(() => {});
-    const { count } = await supabaseAdmin
-      .from("files")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id)
-      .or(`expires_at.is.null,expires_at.gt.${now}`);
-
-    if ((count || 0) >= MAX_ITEMS_PER_USER) {
-      return NextResponse.json(
-        { error: "Batas maksimum 20 berkas/tautan per akun telah tercapai." },
-        { status: 400 }
-      );
-    }
 
     const title = customTitle && typeof customTitle === "string" && customTitle.trim()
       ? customTitle.trim().slice(0, 100)
@@ -95,7 +84,7 @@ export async function POST(req: NextRequest, { params }: RouteProps) {
       ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
       : null;
 
-    const record: Record<string, any> = {
+    const record: Record<string, unknown> = {
       id: fileId,
       user_id: user.id,
       display_name: title,
@@ -108,15 +97,26 @@ export async function POST(req: NextRequest, { params }: RouteProps) {
       expires_at: expiresAt,
     };
 
-    const { data: newFile, error: insertError } = await supabaseAdmin
+    // Add within the page's 20 files and links
+    const refusal = await addWithinQuota(
+      user.id,
+      LINK,
+      () => supabaseAdmin.from("files").insert(record),
+      () => discardItem(fileId, null)
+    );
+    if (refusal) {
+      return NextResponse.json({ error: refusal }, { status: 400 });
+    }
+
+    const { data: newFile, error: readError } = await supabaseAdmin
       .from("files")
-      .insert(record)
       .select("*")
+      .eq("id", fileId)
       .single();
 
-    if (insertError || !newFile) {
+    if (readError || !newFile) {
       return NextResponse.json(
-        { error: insertError?.message || "Gagal menyimpan tautan ke komputer." },
+        { error: readError?.message || "Gagal menyimpan tautan ke komputer." },
         { status: 500 }
       );
     }
@@ -134,9 +134,9 @@ export async function POST(req: NextRequest, { params }: RouteProps) {
         url: normalizedUrl,
       },
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return NextResponse.json(
-      { error: err.message || "Gagal mengirim tautan ke komputer fotokopi." },
+      { error: (err instanceof Error && err.message) || "Gagal mengirim tautan ke komputer fotokopi." },
       { status: 500 }
     );
   }

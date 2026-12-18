@@ -3,6 +3,8 @@ import { getCurrentSession, hashToken } from "@/lib/auth/session";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { randomBytes } from "crypto";
 import QRCode from "qrcode";
+import { getUsage } from "@/lib/storage/quota";
+import { MAX_ITEMS } from "@/lib/limits";
 
 export async function POST(req: NextRequest) {
   try {
@@ -17,15 +19,9 @@ export async function POST(req: NextRequest) {
     const ttlMinutes = 10;
     const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
 
-    // Calculate remaining allowed files for this user
-    const now = new Date().toISOString();
-    const { count: activeCount } = await supabaseAdmin
-      .from("files")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", session.userId)
-      .or(`expires_at.is.null,expires_at.gt.${now}`);
-
-    const remainingSlots = Math.max(0, 20 - (activeCount || 0));
+    // Calculate remaining allowed files for this user (each upload is checked again anyway)
+    const usage = await getUsage(session.userId);
+    const remainingSlots = Math.max(0, MAX_ITEMS - usage.items);
 
     const { error: insertError } = await supabaseAdmin
       .from("upload_tokens")
@@ -33,7 +29,7 @@ export async function POST(req: NextRequest) {
         token_hash: tokenHash,
         user_id: session.userId,
         expires_at: expiresAt.toISOString(),
-        max_files: Math.min(20, remainingSlots),
+        max_files: Math.min(MAX_ITEMS, remainingSlots),
       });
 
     if (insertError) {
@@ -62,7 +58,7 @@ export async function POST(req: NextRequest) {
       qrDataUrl,
       expiresAt: expiresAt.toISOString(),
     });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Gagal membuat sesi upload QR" }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: (err instanceof Error && err.message) || "Gagal membuat sesi upload QR" }, { status: 500 });
   }
 }
