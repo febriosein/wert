@@ -1,150 +1,133 @@
-import { Printer, Clock, Link2, FileText, Lock, Check, Presentation } from "lucide-react";
+import { FileText } from "lucide-react";
+import { LogoMark } from "@/components/Logo";
 import { cn } from "@/lib/utils";
 
-const ROWS = [
-  {
-    name: "Makalah Sejarah Bab 2.pdf",
-    meta: "1,4 MB",
-    badge: "PDF",
-    tone: "bg-ft-pdf-subtle text-ft-pdf-text",
-    time: "23 jam lagi",
-    timeClass: "text-muted-foreground",
-    Icon: FileText,
-  },
-  {
-    name: "Laporan Praktikum Kimia.docx",
-    meta: "820 KB",
-    badge: "Word",
-    tone: "bg-ft-doc-subtle text-ft-doc-text",
-    time: "5 jam lagi",
-    timeClass: "text-warning-text",
-    Icon: FileText,
-  },
-  {
-    name: "Presentasi Kelompok 4.pptx",
-    meta: "3,1 MB",
-    badge: "PPT",
-    tone: "bg-ft-slide-subtle text-ft-slide-text",
-    time: "20 jam lagi",
-    timeClass: "text-muted-foreground",
-    Icon: Presentation,
-  },
-  {
-    name: "Poster kelompok",
-    meta: "canva.com",
-    badge: "Canva",
-    tone: "bg-ft-link-subtle text-ft-link-text",
-    Icon: Link2,
-    link: true,
-  },
-];
+// Decorative barcode (bar widths in px). Fixed so server and client render the same.
+const BARS = [3, 1, 2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 1, 3, 2, 1];
+
+// Ink colours are fixed: everything here is printed on paper, whatever the site theme.
+const INK = "text-paper-ink";
+const LABEL = "text-[10px] font-bold uppercase tracking-[0.16em] text-paper-ink/45";
 
 /**
- * A decorative, real-looking crop of the file page sitting on a stack of printed
- * sheets. It mirrors the name being typed in the hero; once the name is valid the
- * rows drop in again so the visitor sees "their" page come alive.
+ * Hero illustration: a "tiket cetak" (print pass). Your page name is the ticket
+ * that gets your files from your phone to the print-shop printer, valid 24 hours.
+ * Decorative only — nothing here is a control. When the typed name becomes valid,
+ * the ticket is re-issued with that name and stamped "Siap dicetak".
  */
 export function ProductPreview({ username, ready = false }: { username: string; ready?: boolean }) {
-  const name = username || "namamu";
+  const name = ready && username ? username : "namamu";
 
   return (
-    <div aria-hidden className="relative w-full max-w-[480px] select-none pb-10 pt-6 sm:px-4">
-      {/* Paper stack behind the window */}
-      <div className="absolute inset-x-10 bottom-4 top-2 rotate-[5deg] rounded-2xl border border-border bg-paper paper-lines shadow-sm">
-        <span className="absolute right-6 top-0 h-6 w-12 -translate-y-1/2 rounded-md bg-ft-doc/80" />
-      </div>
-      <div className="absolute inset-x-6 bottom-6 top-4 -rotate-[4deg] rounded-2xl border border-border bg-paper paper-lines shadow-sm">
-        <span className="absolute left-8 top-0 h-6 w-12 -translate-y-1/2 rounded-md bg-ft-pdf/80" />
-      </div>
+    <div aria-hidden className="pointer-events-none relative w-full max-w-[440px] select-none px-1 pb-6 pt-16">
+      {/* Files tucked in behind the ticket */}
+      <Sheet className="left-[10%] top-2 -rotate-[10deg]" band="bg-[#e5484d]" tag="PDF" />
+      <Sheet className="left-[38%] top-0 rotate-[3deg]" band="bg-[#f97316]" tag="PPTX" />
+      <Sheet className="right-[8%] top-5 rotate-[11deg]" band="bg-[#3b82f6]" tag="DOCX" />
 
-      {/* Browser window */}
-      <div className="relative overflow-hidden rounded-2xl border border-border bg-surface shadow-lg">
-        <div className="flex items-center gap-3 border-b border-border bg-surface-muted px-4 py-3">
-          <div className="flex gap-1.5">
-            <span className="size-2.5 rounded-full bg-[#ff5f57]/80" />
-            <span className="size-2.5 rounded-full bg-[#febc2e]/80" />
-            <span className="size-2.5 rounded-full bg-[#28c840]/80" />
-          </div>
-          <div
-            className={cn(
-              "flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border bg-surface px-2.5 text-[13px] transition-colors duration-300",
-              ready ? "border-primary/60" : "border-border"
-            )}
-          >
-            <Lock className="size-3 shrink-0 text-subtle-foreground" />
-            <span className="text-muted-foreground">wert.web.id/</span>
-            <span className={cn("truncate font-semibold", username ? "text-foreground" : "text-subtle-foreground")}>
-              {name}
-            </span>
-            {ready && <Check key={name} className="ml-auto size-3.5 shrink-0 text-brand-text animate-pop-in" />}
-          </div>
-        </div>
-
-        <div className="p-4 sm:p-5">
-          <div className="flex items-end justify-between gap-3">
-            <div className="min-w-0">
-              <p className="truncate font-display text-lg font-bold tracking-[-0.01em]">
-                {ready ? `Halo, @${name}` : "File tugasmu"}
-              </p>
-              <p className="text-xs text-muted-foreground tabular">4 item · 5,3 MB dari 100 MB</p>
-            </div>
-            <span className="shrink-0 rounded-md bg-primary px-2.5 py-1.5 text-xs font-semibold text-primary-foreground shadow-[0_2px_0_0_var(--primary-edge)]">
-              + Tambah
-            </span>
-          </div>
-
-          {/* Re-keyed when the name becomes valid so the rows drop in again */}
-          <ul key={ready ? `ready-${name}` : "idle"} className="mt-4 divide-y divide-border rounded-xl border border-border">
-            {ROWS.map((r, i) => (
-              <li
-                key={r.name}
-                className="flex items-center gap-3 px-3 py-2.5 animate-sheet-drop"
-                style={{ animationDelay: `${i * 70}ms` }}
-              >
-                <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", r.tone)}>
-                  <r.Icon className="size-4" />
+      {/* The ticket */}
+      <div
+        key={ready ? "issued" : "blank"}
+        className="relative -rotate-[3deg] drop-shadow-[0_22px_28px_rgb(20_36_27/0.2)] animate-rise-in dark:drop-shadow-[0_22px_28px_rgb(0_0_0/0.55)]"
+      >
+        <div className="ticket-notch flex overflow-hidden rounded-[22px] bg-paper">
+          {/* Main part */}
+          <div className="flex min-w-0 flex-1 flex-col p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-1.5">
+                <LogoMark className="size-5" />
+                <span className={cn("font-display text-[15px] font-bold tracking-[-0.02em]", INK)}>wert</span>
+              </span>
+              {ready ? (
+                // Rubber stamp once the name is valid
+                <span
+                  className="-my-1 rotate-[-7deg] rounded-md border-2 border-[#0d7d4e] px-2 py-0.5 text-[11px] font-black uppercase tracking-[0.12em] text-[#0d7d4e] animate-pop-in"
+                  style={{ animationDelay: "220ms" }}
+                >
+                  Siap dicetak
                 </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-semibold">{r.name}</p>
-                  <p className="flex items-center gap-1 text-[11px] text-muted-foreground tabular">
-                    <span className={cn("rounded px-1 font-semibold", r.tone)}>{r.badge}</span>
-                    <span>{r.meta}</span>
-                    {!r.link && (
-                      <span className={cn("inline-flex items-center gap-0.5", r.timeClass)}>
-                        · <Clock className="size-3" /> {r.time}
-                      </span>
-                    )}
-                  </p>
-                </div>
+              ) : (
+                <span className={LABEL}>Tiket cetak</span>
+              )}
+            </div>
+
+            {/* Route: phone → printer */}
+            <div className="mt-5 flex items-end gap-3">
+              <div>
+                <p className={LABEL}>Dari</p>
+                <p className={cn("font-display text-[1.6rem] font-bold leading-none tracking-[-0.03em] sm:text-[1.8rem]", INK)}>HP</p>
+              </div>
+              <div className="relative mb-[0.6rem] flex-1">
+                <span className="block border-t-2 border-dashed border-paper-ink/20" />
+                <span className="absolute left-1/2 top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[#19c37d] text-[#072918] ring-4 ring-paper">
+                  <FileText className="size-3.5" />
+                </span>
+              </div>
+              <div className="text-right">
+                <p className={LABEL}>Ke</p>
+                <p className={cn("font-display text-[1.6rem] font-bold leading-none tracking-[-0.03em] sm:text-[1.8rem]", INK)}>
+                  Printer
+                </p>
+              </div>
+            </div>
+
+            {/* The page address */}
+            <div className="mt-5 rounded-xl bg-paper-ink/[0.05] px-3.5 py-3">
+              <p className={LABEL}>Halamanmu</p>
+              <p className="mt-1.5 font-display text-sm font-semibold text-paper-ink/45">wert.web.id/</p>
+              <p
+                className={cn(
+                  "font-display font-bold leading-tight tracking-[-0.02em] [overflow-wrap:anywhere]",
+                  name.length > 14 ? "text-[1.05rem] sm:text-[1.15rem]" : "text-[1.3rem] sm:text-[1.45rem]"
+                )}
+              >
                 <span
                   className={cn(
-                    "inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-semibold",
-                    r.link
-                      ? "border border-border text-foreground"
-                      : "bg-primary text-primary-foreground shadow-[0_2px_0_0_var(--primary-edge)]"
+                    "[box-decoration-break:clone] [-webkit-box-decoration-break:clone]",
+                    ready
+                      ? "bg-[linear-gradient(transparent_55%,#ffe45c_55%,#ffe45c_92%,transparent_92%)] text-paper-ink"
+                      : "text-paper-ink/30 underline decoration-dashed decoration-2 underline-offset-4"
                   )}
                 >
-                  {!r.link && <Printer className="size-3.5" />}
-                  {r.link ? "Buka" : "Cetak"}
+                  {name}
                 </span>
-              </li>
-            ))}
-          </ul>
+              </p>
+            </div>
+          </div>
+
+          {/* Stub */}
+          <div className="flex w-[30%] shrink-0 flex-col items-center justify-between border-l-2 border-dashed border-[#072918]/25 bg-[#19c37d] px-2 py-5 text-[#072918] sm:py-6">
+            <p className="text-[10px] font-bold uppercase tracking-[0.16em] opacity-70">Berlaku</p>
+            <div className="text-center">
+              <p className="font-display text-[2.6rem] font-bold leading-[0.9] tracking-[-0.05em] sm:text-[3rem]">24</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.22em]">jam</p>
+            </div>
+            <div className="flex h-8 items-stretch gap-[2px]">
+              {BARS.map((w, i) => (
+                <span key={i} className="bg-[#072918]/80" style={{ width: w }} />
+              ))}
+            </div>
+          </div>
         </div>
       </div>
+    </div>
+  );
+}
 
-      {/* Stickers */}
-      <div className="absolute -left-1 bottom-0 flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold shadow-md sm:-left-2">
-        <span className="grid size-7 place-items-center rounded-lg bg-primary text-primary-foreground">
-          <Printer className="size-4" />
-        </span>
-        <span>
-          Siap dicetak
-          <span className="block text-[11px] font-medium text-muted-foreground">tanpa login WhatsApp</span>
-        </span>
-      </div>
-      <div className="absolute -right-1 top-0 rotate-[4deg] rounded-lg bg-highlight px-2.5 py-1 text-xs font-bold text-highlight-foreground shadow-sm dark:text-[#3d3200]">
-        Hilang dalam 24 jam
+function Sheet({ className, band, tag }: { className: string; band: string; tag: string }) {
+  return (
+    <div
+      className={cn(
+        "absolute h-40 w-[7.5rem] overflow-hidden rounded-xl bg-paper shadow-md ring-1 ring-black/5 sm:w-32",
+        className
+      )}
+    >
+      <span className={cn("block h-2", band)} />
+      <div className="p-3">
+        <span className="text-[10px] font-bold tracking-[0.08em] text-paper-ink/70">{tag}</span>
+        <span className="mt-2 block h-1.5 w-4/5 rounded-full bg-paper-ink/15" />
+        <span className="mt-1.5 block h-1.5 w-3/5 rounded-full bg-paper-ink/10" />
+        <span className="mt-1.5 block h-1.5 w-2/3 rounded-full bg-paper-ink/10" />
       </div>
     </div>
   );
