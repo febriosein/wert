@@ -10,7 +10,7 @@ import { PinInput } from "@/components/ui/pin-input";
 import { Switch } from "@/components/ui/switch";
 import { Field, Input, InlineAlert } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
-import { logoutAndLeave, setTheme, type ThemeChoice } from "@/lib/client-session";
+import { logoutAndLeave, reopenViaHome, setTheme, type ThemeChoice } from "@/lib/client-session";
 import { useThemeValue } from "@/hooks/useClientStore";
 import { cn, formatBytes } from "@/lib/utils";
 
@@ -19,6 +19,8 @@ interface PageProps {
 }
 
 interface SettingsData {
+  /** Page the session belongs to (from /api/settings). */
+  username: string;
   hasPin: boolean;
   autoDeleteEnabled: boolean;
   filesCount: number;
@@ -62,11 +64,17 @@ export default function SettingsPage({ params }: PageProps) {
     try {
       const res = await fetch("/api/settings");
       if (res.status === 401) {
-        window.location.replace(`/?buka=${encodeURIComponent(username)}`);
+        reopenViaHome(username);
         return;
       }
       if (res.ok) {
         const json = (await res.json()) as SettingsData;
+        // The API answers for the session's page. If that is another page than the URL names,
+        // its settings (and "delete page") must not appear under this name.
+        if (String(json.username ?? "").toLowerCase() !== username) {
+          reopenViaHome(username);
+          return;
+        }
         settingsCache[username] = json;
         setData(json);
       }

@@ -30,6 +30,7 @@ import { useUploader } from "@/hooks/useUploader";
 import { usePreference } from "@/hooks/useClientStore";
 import { isLinkItem, isImageExt, UPLOAD_ACCEPT, type FileItem } from "@/lib/file-types";
 import { supabaseClient } from "@/lib/supabase/client";
+import { rememberActiveUser, reopenViaHome } from "@/lib/client-session";
 import { cn, formatBytes } from "@/lib/utils";
 
 interface PageProps {
@@ -83,15 +84,26 @@ export default function UserDashboardPage({ params }: PageProps) {
   );
 
   const loadFiles = useCallback(async () => {
+    // Set when navigating away, so the page keeps its loading state instead of showing an empty list.
+    let leaving = false;
     try {
       const res = await fetch("/api/files");
       if (res.status === 401) {
         // No session (typed URL or idle timeout): reopen via the homepage, which asks for the PIN if needed.
-        window.location.replace(`/?buka=${encodeURIComponent(username)}`);
+        leaving = true;
+        reopenViaHome(username);
         return;
       }
       if (!res.ok) return;
       const data = await res.json();
+      // /api/files lists the files of the session's page, not of the name in the URL. If this browser
+      // is signed in to another page, never show its files under this name: open this name properly.
+      if (String(data.username ?? "").toLowerCase() !== username) {
+        leaving = true;
+        reopenViaHome(username);
+        return;
+      }
+      rememberActiveUser(username);
       const fresh: FileItem[] = data.files || [];
 
       if (knownIds.current) {
@@ -118,7 +130,7 @@ export default function UserDashboardPage({ params }: PageProps) {
     } catch {
       // Keep showing cached data while offline.
     } finally {
-      setLoading(false);
+      if (!leaving) setLoading(false);
     }
   }, [commit, toast, username]);
 
@@ -134,11 +146,6 @@ export default function UserDashboardPage({ params }: PageProps) {
   useEffect(() => {
     // Deferred so state updates happen after the fetch, not during the effect.
     void Promise.resolve().then(loadFiles);
-    try {
-      sessionStorage.setItem("wert-active-user", username);
-    } catch {
-      /* ignore */
-    }
     const channel = supabaseClient
       .channel(`files-${username}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "files" }, () => void loadFiles())

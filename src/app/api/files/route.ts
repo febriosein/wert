@@ -10,7 +10,9 @@ const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 const MAX_FILES_PER_USER = 20;
 
 /**
- * GET /api/files: List files for currently authenticated session
+ * GET /api/files: List files for currently authenticated session.
+ * Also returns the session's username: the files belong to that page, whatever page name the
+ * caller's URL shows, so the file page can tell when this browser is signed in to another page.
  */
 export async function GET() {
   try {
@@ -40,9 +42,12 @@ export async function GET() {
       url: f.url || (f.storage_key?.startsWith("link:") ? f.storage_key.slice(5) : undefined),
     }));
 
-    return NextResponse.json({ files: mappedFiles });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Gagal mengambil daftar file" }, { status: 500 });
+    return NextResponse.json({ files: mappedFiles, username: session.username });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      { error: (err instanceof Error && err.message) || "Gagal mengambil daftar file" },
+      { status: 500 }
+    );
   }
 }
 
@@ -141,7 +146,10 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ success: true, file: newFile });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Gagal mengunggah file" }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json(
+      { error: (err instanceof Error && err.message) || "Gagal mengunggah file" },
+      { status: 500 }
+    );
   }
 }
