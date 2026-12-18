@@ -253,16 +253,12 @@ export function HeroEntry() {
     <section
       id="mulai"
       aria-labelledby="hero-title"
-      className="relative mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)] items-center overflow-x-clip gap-14 px-4 pb-16 pt-8 sm:px-6 sm:pt-14 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-12 lg:pb-24 lg:pt-16"
+      className="relative mx-auto grid w-full max-w-[1120px] grid-cols-[minmax(0,1fr)] items-center gap-14 px-4 pb-16 pt-8 sm:px-6 sm:pt-14 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:gap-12 lg:pb-24 lg:pt-16"
     >
       <div className="flex flex-col">
-        <p className="inline-flex w-fit items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-[13px] font-semibold text-muted-foreground shadow-xs animate-rise-in">
-          <span className="size-2 rounded-full bg-primary" aria-hidden />
-          Gratis · tanpa daftar · tanpa aplikasi
-        </p>
         <h1
           id="hero-title"
-          className="mt-5 font-display text-[2.6rem] font-bold leading-[1.02] tracking-[-0.035em] sm:text-[3.6rem] lg:text-[4.1rem] text-balance"
+          className="font-display text-[2.6rem] font-bold leading-[1.02] tracking-[-0.035em] sm:text-[3.6rem] lg:text-[4.1rem] text-balance"
         >
           Cetak tugas di fotokopian{" "}
           <span className="marker [box-decoration-break:clone] [-webkit-box-decoration-break:clone]">tanpa buka WhatsApp.</span>
@@ -337,9 +333,7 @@ export function HeroEntry() {
               )}
             >
               {heroError ??
-                (adjusted
-                  ? "Spasi jadi tanda -, huruf besar jadi kecil — otomatis."
-                  : "Nama baru? Halamannya langsung dibuat. 3–20 huruf kecil, angka, - atau _.")}
+                (adjusted ? "Spasi & huruf besar disesuaikan otomatis." : "Nama baru langsung dibuat · 3–20 karakter")}
             </p>
             <button
               type="button"

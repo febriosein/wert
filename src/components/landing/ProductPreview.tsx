@@ -1,134 +1,213 @@
-import { FileText } from "lucide-react";
-import { LogoMark } from "@/components/Logo";
+"use client";
+
+import type { CSSProperties, PointerEvent } from "react";
+import { Check, GraduationCap, Link2 } from "lucide-react";
+import { useReducedMotion } from "@/hooks/useMotion";
 import { cn } from "@/lib/utils";
 
-// Decorative barcode (bar widths in px). Fixed so server and client render the same.
-const BARS = [3, 1, 2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 1, 3, 2, 1];
+/* Elevation scale for this composition (dimensional layering): sheet → cover → glass card. */
+const E1 = "shadow-[0_1px_2px_rgb(var(--shadow-color)/0.06),0_6px_14px_rgb(var(--shadow-color)/0.07)]";
+const E2 = "shadow-[0_2px_4px_rgb(var(--shadow-color)/0.06),0_14px_28px_rgb(var(--shadow-color)/0.10)]";
+const E3 = "shadow-[0_4px_10px_rgb(var(--shadow-color)/0.07),0_30px_60px_-12px_rgb(var(--shadow-color)/0.28)]";
+const E4 = "group-hover:shadow-[0_6px_14px_rgb(var(--shadow-color)/0.08),0_44px_80px_-14px_rgb(var(--shadow-color)/0.34)]";
+const GLASS =
+  "border border-white/70 bg-white/80 backdrop-blur-xl dark:border-white/10 dark:bg-[#1b241f]/85";
 
-// Ink colours are fixed: everything here is printed on paper, whatever the site theme.
-const INK = "text-paper-ink";
-const LABEL = "text-[10px] font-bold uppercase tracking-[0.16em] text-paper-ink/45";
+/* Every layer eases between states; nothing snaps. */
+const MOVE =
+  "transition-[translate,rotate,scale,box-shadow,opacity] duration-500 ease-[var(--ease-out)] motion-reduce:transition-none";
 
 /**
- * Hero illustration: a "tiket cetak" (print pass). Your page name is the ticket
- * that gets your files from your phone to the print-shop printer, valid 24 hours.
- * Decorative only — nothing here is a control. When the typed name becomes valid,
- * the ticket is re-issued with that name and stamped "Siap dicetak".
+ * Parallax: the pointer position (--px/--py, -1..1) shifts each layer by its depth,
+ * and a hover offset (--hx/--hy, set per layer with group-hover) is added on top.
+ * Uses the individual `translate` property so it never fights the entry animations,
+ * which run on `transform`.
+ */
+const depth = (n: number, extra?: CSSProperties): CSSProperties => ({
+  translate: `calc(var(--px) * ${n}px + var(--hx, 0px)) calc(var(--py) * ${n}px + var(--hy, 0px))`,
+  ...extra,
+});
+
+/**
+ * Hero illustration: an assignment cover page on a fanned stack of sheets, with two
+ * frosted cards for the page address and the 24-hour countdown. Hover fans the stack
+ * out and lifts the cover; the layers follow the mouse at different depths.
+ * Decorative only (hidden from assistive tech); the address card fills in as the
+ * name is typed.
  */
 export function ProductPreview({ username, ready = false }: { username: string; ready?: boolean }) {
   const name = ready && username ? username : "namamu";
+  const reduced = useReducedMotion();
+
+  const onMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (reduced || e.pointerType !== "mouse") return;
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--px", (((e.clientX - r.left) / r.width) * 2 - 1).toFixed(3));
+    e.currentTarget.style.setProperty("--py", (((e.clientY - r.top) / r.height) * 2 - 1).toFixed(3));
+  };
+  const onLeave = (e: PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.style.setProperty("--px", "0");
+    e.currentTarget.style.setProperty("--py", "0");
+  };
 
   return (
-    <div aria-hidden className="pointer-events-none relative w-full max-w-[440px] select-none px-1 pb-6 pt-16">
-      {/* Files tucked in behind the ticket */}
-      <Sheet className="left-[10%] top-2 -rotate-[10deg]" band="bg-[#e5484d]" tag="PDF" />
-      <Sheet className="left-[38%] top-0 rotate-[3deg]" band="bg-[#f97316]" tag="PPTX" />
-      <Sheet className="right-[8%] top-5 rotate-[11deg]" band="bg-[#3b82f6]" tag="DOCX" />
-
-      {/* The ticket */}
+    <div
+      aria-hidden
+      onPointerMove={onMove}
+      onPointerLeave={onLeave}
+      className="group relative aspect-[1/1.04] w-full max-w-[440px] cursor-default select-none [--px:0] [--py:0]"
+    >
+      {/* Soft light behind the stack. Each gradient fades out inside its own box
+          (closest-side), so there is never a hard edge to clip. */}
       <div
-        key={ready ? "issued" : "blank"}
-        className="relative -rotate-[3deg] drop-shadow-[0_22px_28px_rgb(20_36_27/0.2)] animate-rise-in dark:drop-shadow-[0_22px_28px_rgb(0_0_0/0.55)]"
+        className={cn(
+          "pointer-events-none absolute -inset-[16%] bg-[radial-gradient(closest-side_at_38%_40%,rgb(25_195_125/0.42),transparent),radial-gradient(closest-side_at_66%_68%,rgb(255_228_92/0.46),transparent)] opacity-90 blur-2xl dark:opacity-45 group-hover:scale-110 group-hover:opacity-100 dark:group-hover:opacity-60",
+          MOVE
+        )}
+        style={depth(-10)}
+      />
+
+      {/* Back sheets: fan further apart on hover */}
+      <Sheet
+        className={cn(
+          "left-[33%] top-[9%] rotate-[9deg] [--hx:0px] [--hy:0px] group-hover:rotate-[15deg] group-hover:[--hx:22px] group-hover:[--hy:6px]",
+          E1
+        )}
+        style={depth(5, { animationDelay: "0ms" })}
       >
-        <div className="ticket-notch flex overflow-hidden rounded-[22px] bg-paper">
-          {/* Main part */}
-          <div className="flex min-w-0 flex-1 flex-col p-5 sm:p-6">
-            <div className="flex items-center justify-between gap-3">
-              <span className="flex items-center gap-1.5">
-                <LogoMark className="size-5" />
-                <span className={cn("font-display text-[15px] font-bold tracking-[-0.02em]", INK)}>wert</span>
-              </span>
-              {ready ? (
-                // Rubber stamp once the name is valid
-                <span
-                  className="-my-1 rotate-[-7deg] rounded-md border-2 border-[#0d7d4e] px-2 py-0.5 text-[11px] font-black uppercase tracking-[0.12em] text-[#0d7d4e] animate-pop-in"
-                  style={{ animationDelay: "220ms" }}
-                >
-                  Siap dicetak
-                </span>
-              ) : (
-                <span className={LABEL}>Tiket cetak</span>
+        <Lines />
+      </Sheet>
+      <Sheet
+        className={cn(
+          "left-[9%] top-[13%] -rotate-[8deg] [--hx:0px] [--hy:0px] group-hover:-rotate-[14deg] group-hover:[--hx:-22px] group-hover:[--hy:8px]",
+          E2
+        )}
+        style={depth(7, { animationDelay: "80ms" })}
+      >
+        <span className="block h-[22%] rounded-md bg-[linear-gradient(135deg,#d7efe2,#f3f8d9)]" />
+        <Lines className="mt-3" />
+      </Sheet>
+
+      {/* Front: the cover page, drawn only with lines. Lifts and straightens on hover. */}
+      <Sheet
+        className={cn(
+          "left-[21%] top-[6%] -rotate-[2deg] [--hy:0px] group-hover:rotate-0 group-hover:scale-[1.03] group-hover:[--hy:-10px]",
+          E3,
+          E4
+        )}
+        style={depth(11, { animationDelay: "160ms" })}
+      >
+        <div className="flex h-full flex-col items-center">
+          <span className="block h-1 w-[34%] rounded-full bg-paper-ink/20" />
+
+          <span className="mt-[9%] block h-2.5 w-[72%] rounded-full bg-paper-ink/75" />
+          <span className="relative mt-2 block w-[56%]">
+            <span
+              className={cn(
+                "absolute -inset-x-1.5 -bottom-1 top-1 origin-left rounded-sm bg-[#ffe45c] group-hover:scale-x-[1.18]",
+                MOVE
               )}
-            </div>
+            />
+            <span className="relative block h-2.5 rounded-full bg-paper-ink/75" />
+          </span>
+          <span className="mt-3 block h-1.5 w-[44%] rounded-full bg-paper-ink/25" />
 
-            {/* Route: phone → printer */}
-            <div className="mt-5 flex items-end gap-3">
-              <div>
-                <p className={LABEL}>Dari</p>
-                <p className={cn("font-display text-[1.6rem] font-bold leading-none tracking-[-0.03em] sm:text-[1.8rem]", INK)}>HP</p>
-              </div>
-              <div className="relative mb-[0.6rem] flex-1">
-                <span className="block border-t-2 border-dashed border-paper-ink/20" />
-                <span className="absolute left-1/2 top-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[#19c37d] text-[#072918] ring-4 ring-paper">
-                  <FileText className="size-3.5" />
-                </span>
-              </div>
-              <div className="text-right">
-                <p className={LABEL}>Ke</p>
-                <p className={cn("font-display text-[1.6rem] font-bold leading-none tracking-[-0.03em] sm:text-[1.8rem]", INK)}>
-                  Printer
-                </p>
-              </div>
-            </div>
+          <span className="mt-[10%] grid aspect-square w-[22%] place-items-center rounded-full border-2 border-paper-ink/12 bg-[#e4faec] text-[#0d7d4e]">
+            <GraduationCap
+              className={cn("size-1/2 group-hover:-rotate-[14deg] group-hover:scale-110", MOVE)}
+              strokeWidth={1.75}
+            />
+          </span>
 
-            {/* The page address */}
-            <div className="mt-5 rounded-xl bg-paper-ink/[0.05] px-3.5 py-3">
-              <p className={LABEL}>Halamanmu</p>
-              <p className="mt-1.5 font-display text-sm font-semibold text-paper-ink/45">wert.web.id/</p>
-              <p
-                className={cn(
-                  "font-display font-bold leading-tight tracking-[-0.02em] [overflow-wrap:anywhere]",
-                  name.length > 14 ? "text-[1.05rem] sm:text-[1.15rem]" : "text-[1.3rem] sm:text-[1.45rem]"
-                )}
-              >
-                <span
-                  className={cn(
-                    "[box-decoration-break:clone] [-webkit-box-decoration-break:clone]",
-                    ready
-                      ? "bg-[linear-gradient(transparent_55%,#ffe45c_55%,#ffe45c_92%,transparent_92%)] text-paper-ink"
-                      : "text-paper-ink/30 underline decoration-dashed decoration-2 underline-offset-4"
-                  )}
-                >
-                  {name}
-                </span>
-              </p>
-            </div>
-          </div>
+          <span className="mt-[10%] block h-1 w-[26%] rounded-full bg-paper-ink/20" />
+          <span className="mt-2.5 block h-1.5 w-[50%] rounded-full bg-paper-ink/40" />
+          <span className="mt-1.5 block h-1.5 w-[56%] rounded-full bg-paper-ink/40" />
+          <span className="mt-1.5 block h-1.5 w-[38%] rounded-full bg-paper-ink/40" />
 
-          {/* Stub */}
-          <div className="flex w-[30%] shrink-0 flex-col items-center justify-between border-l-2 border-dashed border-[#072918]/25 bg-[#19c37d] px-2 py-5 text-[#072918] sm:py-6">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] opacity-70">Berlaku</p>
-            <div className="text-center">
-              <p className="font-display text-[2.6rem] font-bold leading-[0.9] tracking-[-0.05em] sm:text-[3rem]">24</p>
-              <p className="text-[11px] font-bold uppercase tracking-[0.22em]">jam</p>
-            </div>
-            <div className="flex h-8 items-stretch gap-[2px]">
-              {BARS.map((w, i) => (
-                <span key={i} className="bg-[#072918]/80" style={{ width: w }} />
-              ))}
-            </div>
-          </div>
+          <span className="mt-auto block w-full border-t border-paper-ink/10 pt-2.5">
+            <span className="mx-auto block h-1 w-[40%] rounded-full bg-paper-ink/20" />
+          </span>
         </div>
+      </Sheet>
+
+      {/* Glass card: the page address — drifts out to the left on hover */}
+      <div
+        className={cn(
+          "absolute left-0 top-[62%] flex max-w-[78%] items-center gap-2.5 rounded-2xl py-2.5 pl-2.5 pr-3.5 animate-pop-in sm:-left-3",
+          "[--hx:0px] group-hover:[--hx:-12px] group-hover:scale-[1.03]",
+          GLASS,
+          E3,
+          MOVE
+        )}
+        style={depth(18, { animationDelay: "420ms" })}
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
+          <Link2 className="size-[18px]" />
+        </span>
+        <span className="min-w-0">
+          <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Halamanmu</span>
+          <span className="flex min-w-0 items-center gap-1 text-[13px] sm:text-sm">
+            <span className="text-muted-foreground">wert.web.id/</span>
+            <span className={cn("truncate font-bold", ready ? "text-foreground" : "text-subtle-foreground")}>{name}</span>
+            {ready && <Check key={name} className="size-4 shrink-0 text-brand-text animate-pop-in" />}
+          </span>
+        </span>
+      </div>
+
+      {/* Glass card: the 24-hour countdown — drifts right, ring spins once on hover */}
+      <div
+        className={cn(
+          "absolute right-0 top-[30%] flex items-center gap-2.5 rounded-2xl py-2.5 pl-2.5 pr-3.5 animate-pop-in sm:-right-2",
+          "[--hx:0px] [--hy:0px] group-hover:[--hx:12px] group-hover:[--hy:-6px] group-hover:scale-[1.03]",
+          GLASS,
+          E2,
+          MOVE
+        )}
+        style={depth(15, { animationDelay: "560ms" })}
+      >
+        <svg
+          viewBox="0 0 36 36"
+          className="size-9 shrink-0 -rotate-90 transition-[rotate] duration-700 ease-[var(--ease-out)] group-hover:rotate-[270deg] motion-reduce:transition-none"
+        >
+          <circle cx="18" cy="18" r="14" fill="none" strokeWidth="4" className="stroke-surface-sunken" />
+          <circle
+            cx="18"
+            cy="18"
+            r="14"
+            fill="none"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeDasharray="88"
+            strokeDashoffset="10"
+            className="stroke-primary"
+          />
+        </svg>
+        <span>
+          <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Hilang otomatis</span>
+          <span className="block font-display text-sm font-bold tabular">dalam 24 jam</span>
+        </span>
       </div>
     </div>
   );
 }
 
-function Sheet({ className, band, tag }: { className: string; band: string; tag: string }) {
+function Sheet({ className, style, children }: { className: string; style: CSSProperties; children?: React.ReactNode }) {
   return (
     <div
-      className={cn(
-        "absolute h-40 w-[7.5rem] overflow-hidden rounded-xl bg-paper shadow-md ring-1 ring-black/5 sm:w-32",
-        className
-      )}
+      className={cn("absolute aspect-[1/1.414] w-[58%] rounded-[10px] bg-paper p-[7%] animate-sheet-drop", MOVE, className)}
+      style={style}
     >
-      <span className={cn("block h-2", band)} />
-      <div className="p-3">
-        <span className="text-[10px] font-bold tracking-[0.08em] text-paper-ink/70">{tag}</span>
-        <span className="mt-2 block h-1.5 w-4/5 rounded-full bg-paper-ink/15" />
-        <span className="mt-1.5 block h-1.5 w-3/5 rounded-full bg-paper-ink/10" />
-        <span className="mt-1.5 block h-1.5 w-2/3 rounded-full bg-paper-ink/10" />
-      </div>
+      {children}
+    </div>
+  );
+}
+
+function Lines({ className }: { className?: string }) {
+  return (
+    <div className={cn("space-y-2", className)}>
+      {["w-3/5", "w-full", "w-11/12", "w-full", "w-4/5", "w-full", "w-2/3"].map((w, i) => (
+        <span key={i} className={cn("block h-1.5 rounded-full", i === 0 ? "bg-paper-ink/25" : "bg-paper-ink/10", w)} />
+      ))}
     </div>
   );
 }

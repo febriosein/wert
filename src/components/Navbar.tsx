@@ -13,7 +13,6 @@ import {
   Wrench,
   ChevronDown,
   ShieldCheck,
-  ArrowRight,
   PlayCircle,
 } from "lucide-react";
 import { Logo } from "@/components/Logo";
@@ -43,7 +42,6 @@ export function Navbar({ username: usernameProp, rememberUser }: NavbarProps) {
   const [theme, toggleTheme] = useTheme();
   const [leaving, setLeaving] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [showCta, setShowCta] = useState(false);
   const isHome = pathname === "/" && !username;
 
   // Border appears only once the page scrolls under the header.
@@ -56,26 +54,6 @@ export function Navbar({ username: usernameProp, rememberUser }: NavbarProps) {
       window.removeEventListener("scroll", onScroll);
     };
   }, []);
-
-  // On the homepage, offer a shortcut back to the name field once it scrolls out of view.
-  useEffect(() => {
-    if (!isHome) return;
-    const input = document.getElementById("room-input");
-    if (!input || !("IntersectionObserver" in window)) return;
-    const io = new IntersectionObserver(([entry]) => setShowCta(!entry.isIntersecting), {
-      rootMargin: "-64px 0px 0px 0px",
-    });
-    io.observe(input);
-    return () => io.disconnect();
-  }, [isHome]);
-
-  const focusEntry = () => {
-    const input = document.getElementById("room-input") as HTMLInputElement | null;
-    if (!input) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    input.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
-    window.setTimeout(() => input.focus({ preventScroll: true }), reduce ? 0 : 350);
-  };
 
   const handleLogout = async () => {
     setLeaving(true);
@@ -169,9 +147,10 @@ export function Navbar({ username: usernameProp, rememberUser }: NavbarProps) {
                 onClick={handleLogout}
                 loading={leaving}
                 icon={<LogOut aria-hidden />}
-                className="ml-0.5"
+                className="ml-0.5 max-[399px]:px-2.5"
               >
-                Keluar
+                {/* Icon-only on the narrowest phones so the bar never overflows */}
+                <span className="max-[399px]:sr-only">Keluar</span>
               </Button>
             </>
           ) : (
@@ -184,13 +163,6 @@ export function Navbar({ username: usernameProp, rememberUser }: NavbarProps) {
               >
                 {theme === "dark" ? <Sun /> : <Moon />}
               </IconButton>
-              {isHome && showCta && (
-                <Button variant="primary" size="sm" onClick={focusEntry} className="ml-1 animate-pop-in">
-                  <span className="max-[400px]:hidden">Buka halamanku</span>
-                  <span className="min-[401px]:hidden">Mulai</span>
-                  <ArrowRight aria-hidden />
-                </Button>
-              )}
             </>
           )}
         </nav>

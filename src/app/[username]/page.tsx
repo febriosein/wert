@@ -491,7 +491,7 @@ export default function UserDashboardPage({ params }: PageProps) {
                         <X className="size-4" />
                       </button>
                     ) : (
-                      <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border px-1.5 text-[11px] text-subtle-foreground max-sm:hidden">
+                      <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border px-1.5 text-xs text-subtle-foreground max-sm:hidden">
                         /
                       </kbd>
                     )}

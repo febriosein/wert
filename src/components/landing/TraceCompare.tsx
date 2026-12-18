@@ -71,8 +71,8 @@ export function TraceCompare() {
             />
             {(
               [
-                { id: "lama", label: "Lewat WhatsApp" },
-                { id: "wert", label: "Lewat wert" },
+                { id: "lama", label: "WhatsApp" },
+                { id: "wert", label: "wert" },
               ] as { id: Mode; label: string }[]
             ).map((o) => (
               <button
@@ -89,6 +89,8 @@ export function TraceCompare() {
                     : "text-muted-foreground hover:text-foreground"
                 )}
               >
+                {/* "Lewat" is dropped on very narrow phones so each label stays on one line */}
+                <span className="max-[359px]:sr-only">Lewat </span>
                 {o.label}
               </button>
             ))}

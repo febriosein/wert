@@ -431,17 +431,6 @@
   );
 }
 
-/* Ticket: two half-circle notches cut where the stub's perforation meets the top and bottom edges */
-@utility ticket-notch {
-  --notch-x: 70%;
-  --notch-r: 12px;
-  mask-image:
-    radial-gradient(circle var(--notch-r) at var(--notch-x) 0, transparent 97%, #000 100%),
-    radial-gradient(circle var(--notch-r) at var(--notch-x) 100%, transparent 97%, #000 100%);
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
-}
-
 /* Highlighter swipe — the one yellow accent, used sparingly */
 @utility marker {
   background-image: linear-gradient(

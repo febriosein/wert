@@ -313,9 +313,14 @@ export function FileRow({ file, selected, onToggleSelect, selectionMode, fresh, 
           </button>
         )}
         <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground tabular">
-          <span className={cn("shrink-0 rounded px-1.5 py-px text-[11px] font-semibold", type.subtle, type.text)}>{type.label}</span>
-          <span className="truncate">{isLink ? domain : formatBytes(file.size_bytes)}</span>
-          <span aria-hidden className="sm:hidden">·</span>
+          <span className={cn("shrink-0 rounded px-1.5 py-px text-xs font-semibold", type.subtle, type.text)}>{type.label}</span>
+          {/* On the narrowest phones the countdown matters more than the size, so the size goes */}
+          {isLink ? (
+            <span className="truncate">{domain}</span>
+          ) : (
+            <span className="shrink-0 whitespace-nowrap max-[379px]:hidden">{formatBytes(file.size_bytes)}</span>
+          )}
+          <span aria-hidden className={cn("sm:hidden", !isLink && "max-[379px]:hidden")}>·</span>
           <ExpiryLabel expiresAt={file.expires_at} className="sm:hidden" />
         </p>
       </div>

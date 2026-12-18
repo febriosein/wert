@@ -23,8 +23,8 @@ const GROUPS = [
 export function SiteFooter() {
   return (
     <footer className="mt-auto border-t border-border bg-surface">
-      <div className="mx-auto grid max-w-[1120px] gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">
-        <div className="max-w-sm">
+      <div className="mx-auto grid max-w-[1120px] grid-cols-2 gap-x-6 gap-y-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">
+        <div className="col-span-2 max-w-sm md:col-span-1">
           <Link href="/" className="inline-flex items-center gap-2.5 rounded-lg" aria-label="wert.web.id — beranda">
             <span className="grid size-9 place-items-center rounded-[10px] border border-border bg-background">
               <LogoMark className="size-7" />

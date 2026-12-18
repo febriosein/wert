@@ -213,7 +213,8 @@ export function DemoStage() {
           onMouseLeave={() => setHovered(false)}
           className="order-1 lg:order-2"
         >
-          <div className="relative aspect-[4/3.1] overflow-hidden rounded-3xl border border-border bg-surface-muted sm:aspect-[16/11]">
+          {/* Near-square on phones so every scene keeps its full height; wider from sm up */}
+          <div className="relative aspect-[1/0.95] overflow-hidden rounded-3xl border border-border bg-surface-muted min-[420px]:aspect-[4/3.1] sm:aspect-[16/11]">
             <div aria-hidden className="absolute inset-0 bg-dots" />
             <div key={`${active}-${cycle}`} aria-hidden className="absolute inset-0 animate-fade-in">
               {active === 0 ? <SceneUpload /> : active === 1 ? <SceneOpen /> : <ScenePrint />}
@@ -243,7 +244,7 @@ function BrowserBar({ children, className }: { children: React.ReactNode; classN
         <span className="size-1.5 rounded-full bg-border-strong/40" />
         <span className="size-1.5 rounded-full bg-border-strong/40" />
       </span>
-      <span className="flex h-5 min-w-0 flex-1 items-center gap-1 rounded border border-border bg-surface px-1.5 text-[10px] sm:text-[11px]">
+      <span className="flex h-5 min-w-0 flex-1 items-center gap-1 overflow-hidden whitespace-nowrap rounded border border-border bg-surface px-1.5 text-[9px] min-[420px]:text-[10px] sm:text-[11px]">
         <Lock className="size-2.5 shrink-0 text-subtle-foreground" />
         {children}
       </span>
@@ -284,7 +285,7 @@ function SceneUpload() {
   return (
     <div className="absolute inset-0 flex items-center justify-center gap-[7%] px-[6%] py-[5%]">
       {/* Phone */}
-      <div className="relative h-[84%] w-[27%] min-w-[96px] max-w-[150px] rounded-[20px] border-[3px] border-device bg-surface p-2 shadow-md">
+      <div className="relative h-[70%] w-[29%] min-w-[84px] max-w-[150px] rounded-[20px] border-[3px] border-device bg-surface p-2 shadow-md min-[420px]:h-[84%] min-[420px]:w-[27%]">
         <div className="mx-auto mb-2 h-1 w-8 rounded-full bg-foreground/20" />
         <p className="px-0.5 text-[9px] font-bold text-muted-foreground sm:text-[10px]">Pilih file</p>
         <ul className="mt-1.5 space-y-1 text-[9px] sm:text-[10px]">
@@ -304,7 +305,7 @@ function SceneUpload() {
       </div>
 
       {/* Browser */}
-      <div className="relative h-[74%] w-[58%] overflow-hidden rounded-xl border border-border bg-surface shadow-lg">
+      <div className="relative h-[62%] w-[60%] overflow-hidden rounded-xl border border-border bg-surface shadow-lg min-[420px]:h-[74%] min-[420px]:w-[58%]">
         <BrowserBar>
           <span className="text-muted-foreground">wert.web.id/</span>
           <span className="font-semibold">rani</span>
