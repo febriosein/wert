@@ -37,6 +37,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# pdf.js runtime assets, copied from node_modules by scripts/copy-pdfjs-assets.mjs
+/public/pdfjs/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

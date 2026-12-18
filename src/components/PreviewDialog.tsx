@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import {
   X,
   Printer,
@@ -18,7 +19,8 @@ import {
   Clock,
 } from "lucide-react";
 import { Button, ButtonLink, IconButton } from "@/components/ui/button";
-import { fileTypeInfo, expiryInfo, isImageExt, cleanExt, type FileItem } from "@/lib/file-types";
+import { PdfViewer, PreviewHttpError, pdfToPrintableHtml } from "@/components/preview/PdfViewer";
+import { fileTypeInfo, expiryInfo, kindOf, type FileItem } from "@/lib/file-types";
 import { logoutAndLeave } from "@/lib/client-session";
 import { useIsClient } from "@/hooks/useClientStore";
 import { cn, formatBytes } from "@/lib/utils";
@@ -38,6 +40,22 @@ interface PreviewDialogProps {
 
 const LOGOUT_SECONDS = 60;
 
+/** Kinds shown as an HTML document in a sandboxed frame (and printed from it). */
+const DOC_KINDS = new Set(["doc", "sheet", "slide"]);
+
+function previewErrorMessage(err: unknown) {
+  if (err instanceof PreviewHttpError) {
+    if (err.status === 401) return "Sesimu sudah berakhir. Buka lagi halamanmu untuk melihat file ini.";
+    if (err.status === 404) return "File ini sudah tidak ada.";
+    if (err.status === 410) return "File ini sudah kedaluwarsa dan dihapus.";
+  }
+  if (err instanceof Error && /password/i.test(`${err.name} ${err.message}`)) {
+    return "PDF ini dikunci dengan kata sandi, jadi tidak bisa ditampilkan di sini.";
+  }
+  if (err instanceof Error && /^(Bukan file|Tidak ada lembar|Presentasi ini)/.test(err.message)) return err.message;
+  return "Pratinjau tidak bisa ditampilkan.";
+}
+
 export function PreviewDialog({ file, onClose, autoPrint }: PreviewDialogProps) {
   const mounted = useIsClient();
   if (!file || !mounted) return null;
@@ -51,21 +69,33 @@ function PreviewPanel({ file, onClose, autoPrint }: { file: FileItem; onClose: (
   const [secondsLeft, setSecondsLeft] = useState(LOGOUT_SECONDS);
   const [zoom, setZoom] = useState(100);
   const [rotation, setRotation] = useState(0);
-  const [frameState, setFrameState] = useState<"loading" | "ready" | "error">("loading");
+  const [viewState, setViewState] = useState<"loading" | "ready" | "error">("loading");
+  const [errorText, setErrorText] = useState("");
+  const [docHtml, setDocHtml] = useState<string | null>(null);
   const [zipEntries, setZipEntries] = useState<ZipEntry[] | null>(null);
   const printFrameRef = useRef<HTMLIFrameElement>(null);
+  const displayFrameRef = useRef<HTMLIFrameElement>(null);
+  const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const autoPrinted = useRef(false);
 
-  const ext = cleanExt(file?.ext);
-  const isZip = ext === "zip";
-  const isImage = isImageExt(ext);
-  const previewUrl = file ? `/api/files/${file.id}/preview` : "";
-  const downloadUrl = file ? `/api/files/${file.id}/download` : "";
+  const kind = kindOf(file);
+  const isZip = kind === "archive";
+  const isImage = kind === "image";
+  const isDoc = DOC_KINDS.has(kind);
+  const previewUrl = `/api/files/${file.id}/preview`;
+  const downloadUrl = `/api/files/${file.id}/download`;
+  // Browsers without a PDF viewer (Android, Chrome set to "download PDFs") can't print a PDF frame.
+  const nativePdf = typeof navigator === "undefined" || navigator.pdfViewerEnabled !== false;
+
+  const fail = useCallback((err: unknown) => {
+    setErrorText(previewErrorMessage(err));
+    setViewState("error");
+  }, []);
 
   // ZIP listing
   useEffect(() => {
-    if (!file || !isZip) return;
+    if (!isZip) return;
     let cancelled = false;
     fetch(`/api/files/${file.id}/archive-contents`)
       .then((r) => r.json())
@@ -74,46 +104,112 @@ function PreviewPanel({ file, onClose, autoPrint }: { file: FileItem; onClose: (
     return () => {
       cancelled = true;
     };
-  }, [file, isZip]);
+  }, [file.id, isZip]);
 
-  const handlePrint = useCallback(() => {
-    if (!file || isZip) return;
+  // Word / Excel / PowerPoint: build an HTML document for the sandboxed frame
+  useEffect(() => {
+    if (!isDoc) return;
+    let cancelled = false;
+    let urls: string[] = [];
+    (async () => {
+      try {
+        const res = await fetch(previewUrl, { credentials: "same-origin" });
+        if (!res.ok) throw new PreviewHttpError(res.status);
+        let html: string;
+        if (kind === "doc") {
+          html = await res.text();
+        } else {
+          const data = await res.arrayBuffer();
+          const office = await import("@/lib/preview/office");
+          const rendered = kind === "sheet" ? await office.renderXlsx(data) : await office.renderPptx(data);
+          html = rendered.html;
+          urls = rendered.urls;
+        }
+        if (cancelled) {
+          urls.forEach((u) => URL.revokeObjectURL(u));
+          return;
+        }
+        setDocHtml(html);
+      } catch (err) {
+        if (!cancelled) fail(err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      urls.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [isDoc, kind, previewUrl, fail]);
+
+  const finishPrint = useCallback(() => {
+    setPrinting(false);
+    setSecondsLeft(LOGOUT_SECONDS);
+    setAfterPrint(true);
+  }, []);
+
+  const handlePrint = useCallback(async () => {
+    if (isZip) return;
     setPrinting(true);
     const frame = printFrameRef.current;
-    const finish = () => {
-      setPrinting(false);
-      setSecondsLeft(LOGOUT_SECONDS);
-      setAfterPrint(true);
-    };
-    if (!frame) {
-      window.open(previewUrl, "_blank", "noopener");
-      finish();
-      return;
-    }
-    frame.onload = () => {
-      try {
-        frame.contentWindow?.focus();
-        frame.contentWindow?.print();
-      } catch {
-        window.open(previewUrl, "_blank", "noopener");
-      } finally {
-        finish();
+    try {
+      // Word / Excel / PowerPoint: print exactly what the preview shows
+      if (isDoc) {
+        const w = displayFrameRef.current?.contentWindow;
+        if (!w) throw new Error("not ready");
+        w.focus();
+        w.print();
+        finishPrint();
+        return;
       }
-    };
-    frame.src = previewUrl;
-  }, [file, isZip, previewUrl]);
+      if (!frame) throw new Error("no frame");
 
-  // Auto print when opened from a "Cetak" button
-  useEffect(() => {
-    if (autoPrint && file && !isZip && !autoPrinted.current) {
-      autoPrinted.current = true;
-      handlePrint();
+      // PDF without a built-in viewer: print page images rendered by pdf.js
+      if (kind === "pdf" && !nativePdf && pdfDocRef.current) {
+        const { html, urls } = await pdfToPrintableHtml(pdfDocRef.current);
+        frame.onload = () => {
+          try {
+            frame.contentWindow?.focus();
+            frame.contentWindow?.print();
+          } finally {
+            window.setTimeout(() => urls.forEach((u) => URL.revokeObjectURL(u)), 60_000);
+            finishPrint();
+          }
+        };
+        frame.removeAttribute("src");
+        frame.srcdoc = html;
+        return;
+      }
+
+      // PDF (browser viewer) and photos: load the file in the hidden frame and print it
+      frame.onload = () => {
+        try {
+          frame.contentWindow?.focus();
+          frame.contentWindow?.print();
+        } catch {
+          window.open(previewUrl, "_blank", "noopener");
+        } finally {
+          finishPrint();
+        }
+      };
+      frame.removeAttribute("srcdoc");
+      frame.src = previewUrl;
+    } catch {
+      window.open(previewUrl, "_blank", "noopener");
+      finishPrint();
     }
-  }, [autoPrint, file, isZip, handlePrint]);
+  }, [isZip, isDoc, kind, nativePdf, previewUrl, finishPrint]);
+
+  // Auto print when opened from a "Cetak" button — once the content it prints from is ready.
+  useEffect(() => {
+    if (!autoPrint || autoPrinted.current || isZip || viewState === "error") return;
+    const needsReady = isDoc || (kind === "pdf" && !nativePdf);
+    if (needsReady && viewState !== "ready") return;
+    autoPrinted.current = true;
+    // Deferred: printing updates state, which must not happen synchronously inside the effect.
+    void Promise.resolve().then(handlePrint);
+  }, [autoPrint, isZip, isDoc, kind, nativePdf, viewState, handlePrint]);
 
   // Keyboard: Esc closes, Ctrl/Cmd+P prints this document
   useEffect(() => {
-    if (!file) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const original = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -122,7 +218,7 @@ function PreviewPanel({ file, onClose, autoPrint }: { file: FileItem; onClose: (
       if (e.key === "Escape") onClose();
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") {
         e.preventDefault();
-        handlePrint();
+        void handlePrint();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -132,7 +228,7 @@ function PreviewPanel({ file, onClose, autoPrint }: { file: FileItem; onClose: (
       document.body.style.overflow = original;
       previouslyFocused?.focus?.({ preventScroll: true });
     };
-  }, [file, onClose, handlePrint]);
+  }, [onClose, handlePrint]);
 
   // After-print logout countdown
   useEffect(() => {
@@ -152,6 +248,8 @@ function PreviewPanel({ file, onClose, autoPrint }: { file: FileItem; onClose: (
 
   const type = fileTypeInfo(file);
   const expiry = expiryInfo(file.expires_at);
+  const canOpenTab = kind === "pdf" || kind === "image" || kind === "doc";
+  const showZoom = (kind === "pdf" || isImage) && viewState !== "error";
 
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-stretch justify-center sm:p-4 lg:p-6">
@@ -184,16 +282,18 @@ function PreviewPanel({ file, onClose, autoPrint }: { file: FileItem; onClose: (
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <ButtonLink
-              href={previewUrl}
-              external
-              variant="ghost"
-              size="md"
-              icon={<ExternalLink aria-hidden />}
-              className="max-md:hidden"
-            >
-              Tab baru
-            </ButtonLink>
+            {canOpenTab && (
+              <ButtonLink
+                href={previewUrl}
+                external
+                variant="ghost"
+                size="md"
+                icon={<ExternalLink aria-hidden />}
+                className="max-md:hidden"
+              >
+                Tab baru
+              </ButtonLink>
+            )}
             <ButtonLink href={downloadUrl} variant="secondary" size="md" icon={<Download aria-hidden />} className="max-sm:hidden">
               Unduh
             </ButtonLink>
@@ -201,8 +301,9 @@ function PreviewPanel({ file, onClose, autoPrint }: { file: FileItem; onClose: (
               <Button
                 variant="primary"
                 size="md"
-                onClick={handlePrint}
+                onClick={() => void handlePrint()}
                 loading={printing}
+                disabled={viewState === "error" || (isDoc && viewState !== "ready")}
                 icon={<Printer aria-hidden />}
                 data-autofocus
                 className="sm:px-5"
@@ -252,58 +353,105 @@ function PreviewPanel({ file, onClose, autoPrint }: { file: FileItem; onClose: (
                 </ul>
               )}
             </div>
+          ) : viewState === "error" ? (
+            <div className="flex min-h-full items-center justify-center p-6">
+              <div className="max-w-sm text-center" role="alert">
+                <AlertCircle className="mx-auto size-10 text-danger-text" aria-hidden />
+                <p className="mt-3 font-semibold">{errorText || "Pratinjau tidak bisa ditampilkan."}</p>
+                <p className="mt-1 text-sm text-muted-foreground">Kamu tetap bisa mengunduh file aslinya lalu membukanya.</p>
+                <ButtonLink href={downloadUrl} variant="secondary" className="mt-4" icon={<Download />}>
+                  Unduh file
+                </ButtonLink>
+              </div>
+            </div>
           ) : isImage ? (
             <div className="flex min-h-full items-center justify-center p-4 sm:p-8">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={previewUrl}
                 alt={file.display_name}
-                className="max-h-[calc(100dvh-14rem)] max-w-full select-none rounded-md bg-white shadow-md transition-transform duration-200"
+                className={cn(
+                  "max-h-[calc(100dvh-14rem)] max-w-full select-none rounded-md bg-white shadow-md transition-[transform,opacity] duration-200",
+                  viewState === "loading" && "opacity-0"
+                )}
                 style={{ transform: `scale(${zoom / 100}) rotate(${rotation}deg)` }}
-                onLoad={() => setFrameState("ready")}
+                onLoad={() => setViewState("ready")}
+                onError={() => fail(new Error("image"))}
               />
-              <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-border bg-surface p-1 shadow-md">
-                <IconButton label="Perkecil" size="sm" onClick={() => setZoom((z) => Math.max(50, z - 25))}>
-                  <ZoomOut />
-                </IconButton>
-                <span className="w-12 text-center text-xs font-semibold tabular">{zoom}%</span>
-                <IconButton label="Perbesar" size="sm" onClick={() => setZoom((z) => Math.min(250, z + 25))}>
-                  <ZoomIn />
-                </IconButton>
-                <span className="mx-1 h-5 w-px bg-border" aria-hidden />
-                <IconButton label="Putar 90 derajat" size="sm" onClick={() => setRotation((r) => (r + 90) % 360)}>
-                  <RotateCw />
-                </IconButton>
-              </div>
             </div>
-          ) : frameState === "error" ? (
+          ) : kind === "pdf" ? (
+            <PdfViewer
+              url={previewUrl}
+              zoom={zoom}
+              onStatus={(status, err) => (status === "ready" ? setViewState("ready") : fail(err))}
+              onDocument={(doc) => {
+                pdfDocRef.current = doc;
+              }}
+            />
+          ) : isDoc ? (
+            docHtml !== null && (
+              <iframe
+                ref={displayFrameRef}
+                srcDoc={docHtml}
+                // No allow-scripts: the document is file content. Same origin so it can be printed.
+                sandbox="allow-same-origin allow-modals"
+                title={`Isi ${file.display_name}`}
+                className={cn("absolute inset-0 size-full border-0 bg-surface-sunken", viewState === "loading" && "opacity-0")}
+                onLoad={() => setViewState("ready")}
+              />
+            )
+          ) : (
             <div className="flex min-h-full items-center justify-center p-6">
               <div className="max-w-sm text-center">
-                <AlertCircle className="mx-auto size-10 text-danger-text" aria-hidden />
-                <p className="mt-3 font-semibold">Pratinjau tidak bisa ditampilkan</p>
-                <p className="mt-1 text-sm text-muted-foreground">Kamu tetap bisa mengunduh file aslinya lalu mencetaknya.</p>
+                <FileIcon className="mx-auto size-10 text-muted-foreground" aria-hidden />
+                <p className="mt-3 font-semibold">Belum ada pratinjau untuk jenis file ini</p>
                 <ButtonLink href={downloadUrl} variant="secondary" className="mt-4" icon={<Download />}>
                   Unduh file
                 </ButtonLink>
               </div>
             </div>
-          ) : (
-            <>
-              {frameState === "loading" && (
-                <div className="absolute inset-0 flex items-start justify-center p-4 sm:p-8" aria-hidden>
-                  <div className="aspect-[1/1.414] w-full max-w-[640px] animate-pulse rounded-md bg-surface shadow-sm" />
-                </div>
-              )}
-              <iframe
-                src={previewUrl}
-                title={`Isi ${file.display_name}`}
-                className={cn("h-full w-full border-0 bg-surface-sunken", frameState === "loading" && "opacity-0")}
-                onLoad={() => setFrameState("ready")}
-                onError={() => setFrameState("error")}
-              />
-            </>
           )}
-          <iframe ref={printFrameRef} className="hidden" title="Bingkai cetak" aria-hidden tabIndex={-1} />
+
+          {/* Loading placeholder for every kind except ZIP and the unsupported fallback */}
+          {viewState === "loading" && !isZip && (isImage || isDoc || kind === "pdf") && (
+            <div className="pointer-events-none absolute inset-0 flex items-start justify-center p-4 sm:p-8" aria-hidden>
+              <div
+                className={cn(
+                  "w-full animate-pulse rounded-md bg-surface shadow-sm",
+                  kind === "slide" ? "aspect-video max-w-[960px]" : "aspect-[1/1.414] max-w-[640px]"
+                )}
+              />
+            </div>
+          )}
+
+          {showZoom && (
+            <div className="sticky bottom-4 z-10 mx-auto mb-4 flex w-fit items-center gap-0.5 rounded-full border border-border bg-surface p-1 shadow-md">
+              <IconButton label="Perkecil" size="sm" onClick={() => setZoom((z) => Math.max(50, z - 25))}>
+                <ZoomOut />
+              </IconButton>
+              <span className="w-12 text-center text-xs font-semibold tabular">{zoom}%</span>
+              <IconButton label="Perbesar" size="sm" onClick={() => setZoom((z) => Math.min(250, z + 25))}>
+                <ZoomIn />
+              </IconButton>
+              {isImage && (
+                <>
+                  <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+                  <IconButton label="Putar 90 derajat" size="sm" onClick={() => setRotation((r) => (r + 90) % 360)}>
+                    <RotateCw />
+                  </IconButton>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Print frame: kept rendered (not display:none) so a PDF viewer can load inside it */}
+          <iframe
+            ref={printFrameRef}
+            className="pointer-events-none fixed bottom-0 right-0 size-px border-0 opacity-0"
+            title="Bingkai cetak"
+            aria-hidden
+            tabIndex={-1}
+          />
         </div>
 
         {/* Mobile download bar */}
@@ -311,9 +459,11 @@ function PreviewPanel({ file, onClose, autoPrint }: { file: FileItem; onClose: (
           <ButtonLink href={downloadUrl} variant="secondary" size="lg" className="flex-1" icon={<Download />}>
             Unduh
           </ButtonLink>
-          <ButtonLink href={previewUrl} external variant="secondary" size="lg" className="flex-1" icon={<ExternalLink />}>
-            Tab baru
-          </ButtonLink>
+          {canOpenTab && (
+            <ButtonLink href={previewUrl} external variant="secondary" size="lg" className="flex-1" icon={<ExternalLink />}>
+              Tab baru
+            </ButtonLink>
+          )}
         </div>
 
         {/* After-print: ask, don't assume (the print dialog may have been cancelled) */}

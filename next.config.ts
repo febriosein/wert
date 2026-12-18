@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["@node-rs/argon2"],
+  // Native / WASM packages are loaded from node_modules at runtime instead of being bundled.
+  serverExternalPackages: ["@node-rs/argon2", "heic-convert", "heic-decode", "libheif-js"],
   turbopack: {
     rules: {
       "*.css": {
