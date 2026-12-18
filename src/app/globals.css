@@ -1,177 +1,356 @@
 @import "tailwindcss";
 
-@theme {
-  --color-ink: #10241B;
-  --color-muted: #587063;
-  --color-bg: #F4FBF7;
-  --color-surface: #FFFFFF;
-  --color-line: #D5EADF;
-  --color-mint: #E3F8EC;
-  --color-brand: #19C37D;
-  --color-brand-deep: #087443;
-  --color-hl: #FFE45C;
-  --color-hl-soft: #FFF4B8;
-  --color-danger: #D92D3A;
-  --color-danger-soft: #FFEAEC;
+/* Dark mode follows the `.dark` class on <html> (set by the inline theme script in layout.tsx). */
+@custom-variant dark (&:where(.dark, .dark *));
 
-  --font-display: var(--font-bricolage), system-ui, sans-serif;
-  --font-sans: var(--font-jakarta), system-ui, sans-serif;
-}
-
+/* ------------------------------------------------------------------
+   1) Runtime semantic tokens — swapped per theme.
+   Light values: green-tinted neutrals + brand green (#19C37D).
+   Contrast notes: text on --primary uses dark ink (6.8:1);
+   white text only on --primary-strong (5.2:1).
+   ------------------------------------------------------------------ */
 :root {
-  color-scheme: light !important;
-  --ink: #10241B;
-  --muted: #587063;
-  --bg: #F4FBF7;
-  --surface: #FFFFFF;
-  --line: #D5EADF;
-  --mint: #E3F8EC;
-  --brand: #19C37D;
-  --brand-deep: #087443;
-  --hl: #FFE45C;
-  --hl-soft: #FFF4B8;
-  --danger: #D92D3A;
-  --danger-soft: #FFEAEC;
-  --shadow-soft: 0 1px 2px rgba(8, 116, 67, 0.06), 0 8px 24px rgba(8, 116, 67, 0.08);
-  --shadow-sticker: 4px 4px 0 #10241B;
+  color-scheme: light;
+
+  --background: #f6faf7;
+  --foreground: #141a16;
+  --surface: #ffffff;
+  --surface-muted: #f0f4f1;
+  --surface-sunken: #e8eeea;
+  --border: #e1e8e3;
+  --border-strong: #78837d;
+  --input: #7d8882;
+  --muted-foreground: #515b55;
+  --subtle-foreground: #66706a;
+
+  --primary: #19c37d;
+  --primary-hover: #15ae6f;
+  --primary-foreground: #072918;
+  --primary-strong: #0d7d4e;
+  --brand-text: #0d7d4e;
+  --brand-subtle: #e4faec;
+  --brand-subtle-hover: #d2f5df;
+  --brand-subtle-foreground: #074328;
+  --ring: #169f65;
+
+  --highlight: #ffe45c;
+  --highlight-subtle: #fff6c7;
+  --highlight-foreground: #3d3200;
+
+  --danger: #d92d3a;
+  --danger-hover: #bf2230;
+  --danger-subtle: #fef0f0;
+  --danger-text: #b91f2c;
+  --warning-subtle: #fff4dc;
+  --warning-text: #8a5300;
+  --warning-solid: #f49f1e;
+
+  /* File-type identity (solid / subtle bg / text) */
+  --ft-pdf: #e5484d;
+  --ft-pdf-subtle: #feeceb;
+  --ft-pdf-text: #b4232e;
+  --ft-doc: #3b82f6;
+  --ft-doc-subtle: #e8f0fe;
+  --ft-doc-text: #1d4ed8;
+  --ft-image: #8b5cf6;
+  --ft-image-subtle: #f1ecfe;
+  --ft-image-text: #6d3fd6;
+  --ft-sheet: #16a34a;
+  --ft-sheet-subtle: #e6f6ec;
+  --ft-sheet-text: #157a3a;
+  --ft-slide: #f97316;
+  --ft-slide-subtle: #fff0e3;
+  --ft-slide-text: #a4510a;
+  --ft-other: #7c8a82;
+  --ft-other-subtle: #eef2ef;
+  --ft-other-text: #3f5448;
+  --ft-link: #0e9f9a;
+  --ft-link-subtle: #e3f6f5;
+  --ft-link-text: #0b6f6b;
+
+  --overlay: rgb(14 22 17 / 0.5);
+  --shadow-color: 20 36 27;
 }
 
-html {
-  color-scheme: light !important;
-  background-color: #F4FBF7 !important;
-  overflow-x: hidden !important;
-  max-width: 100vw !important;
-  width: 100% !important;
+.dark {
+  color-scheme: dark;
+
+  --background: #0f1612;
+  --foreground: #e4eae6;
+  --surface: #151d18;
+  --surface-muted: #1b241f;
+  --surface-sunken: #111814;
+  --border: rgb(255 255 255 / 0.09);
+  --border-strong: rgb(255 255 255 / 0.36);
+  --input: rgb(255 255 255 / 0.36);
+  --muted-foreground: #9da8a1;
+  --subtle-foreground: #7f8a83;
+
+  --primary: #30d088;
+  --primary-hover: #4bdb98;
+  --primary-foreground: #072918;
+  --primary-strong: #30d088;
+  --brand-text: #58da98;
+  --brand-subtle: rgb(48 208 136 / 0.12);
+  --brand-subtle-hover: rgb(48 208 136 / 0.18);
+  --brand-subtle-foreground: #9becc3;
+  --ring: #4bdb98;
+
+  --highlight: #ffe45c;
+  --highlight-subtle: rgb(255 228 92 / 0.14);
+  --highlight-foreground: #ffeb8a;
+
+  --danger: #f2555a;
+  --danger-hover: #ff6b6f;
+  --danger-subtle: rgb(242 85 90 / 0.12);
+  --danger-text: #ff8a8d;
+  --warning-subtle: rgb(244 159 30 / 0.14);
+  --warning-text: #f8bd5f;
+  --warning-solid: #f49f1e;
+
+  --ft-pdf: #ff6369;
+  --ft-pdf-subtle: rgb(255 99 105 / 0.13);
+  --ft-pdf-text: #ff9a9e;
+  --ft-doc: #6aa2ff;
+  --ft-doc-subtle: rgb(106 162 255 / 0.13);
+  --ft-doc-text: #9cc2ff;
+  --ft-image: #a98bff;
+  --ft-image-subtle: rgb(169 139 255 / 0.14);
+  --ft-image-text: #c7b3ff;
+  --ft-sheet: #3ccf73;
+  --ft-sheet-subtle: rgb(60 207 115 / 0.13);
+  --ft-sheet-text: #84e3a6;
+  --ft-slide: #ff9a4d;
+  --ft-slide-subtle: rgb(255 154 77 / 0.13);
+  --ft-slide-text: #ffbd8a;
+  --ft-other: #8fa097;
+  --ft-other-subtle: rgb(143 160 151 / 0.14);
+  --ft-other-text: #bccac2;
+  --ft-link: #3fd1cb;
+  --ft-link-subtle: rgb(63 209 203 / 0.13);
+  --ft-link-text: #86e6e2;
+
+  --overlay: rgb(0 0 0 / 0.6);
+  --shadow-color: 0 0 0;
 }
 
-body {
-  color-scheme: light !important;
-  background-color: #F4FBF7 !important;
-  color: #10241B !important;
-  overflow-x: hidden !important;
-  max-width: 100vw !important;
-  width: 100% !important;
-  font-family: var(--font-jakarta), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  -webkit-tap-highlight-color: transparent;
+/* ------------------------------------------------------------------
+   2) Map runtime vars -> Tailwind utilities.
+   `inline` because they reference other variables (incl. next/font).
+   ------------------------------------------------------------------ */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-strong: var(--primary-strong);
+  --color-brand-text: var(--brand-text);
+  --color-brand-subtle: var(--brand-subtle);
+  --color-brand-subtle-hover: var(--brand-subtle-hover);
+  --color-brand-subtle-foreground: var(--brand-subtle-foreground);
+  --color-ring: var(--ring);
+
+  --color-highlight: var(--highlight);
+  --color-highlight-subtle: var(--highlight-subtle);
+  --color-highlight-foreground: var(--highlight-foreground);
+
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-subtle: var(--danger-subtle);
+  --color-danger-text: var(--danger-text);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-warning-text: var(--warning-text);
+  --color-warning-solid: var(--warning-solid);
+
+  --color-ft-pdf: var(--ft-pdf);
+  --color-ft-pdf-subtle: var(--ft-pdf-subtle);
+  --color-ft-pdf-text: var(--ft-pdf-text);
+  --color-ft-doc: var(--ft-doc);
+  --color-ft-doc-subtle: var(--ft-doc-subtle);
+  --color-ft-doc-text: var(--ft-doc-text);
+  --color-ft-image: var(--ft-image);
+  --color-ft-image-subtle: var(--ft-image-subtle);
+  --color-ft-image-text: var(--ft-image-text);
+  --color-ft-sheet: var(--ft-sheet);
+  --color-ft-sheet-subtle: var(--ft-sheet-subtle);
+  --color-ft-sheet-text: var(--ft-sheet-text);
+  --color-ft-slide: var(--ft-slide);
+  --color-ft-slide-subtle: var(--ft-slide-subtle);
+  --color-ft-slide-text: var(--ft-slide-text);
+  --color-ft-other: var(--ft-other);
+  --color-ft-other-subtle: var(--ft-other-subtle);
+  --color-ft-other-text: var(--ft-other-text);
+  --color-ft-link: var(--ft-link);
+  --color-ft-link-subtle: var(--ft-link-subtle);
+  --color-ft-link-text: var(--ft-link-text);
+
+  --color-overlay: var(--overlay);
+
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace;
+
+  --shadow-xs: 0 1px 2px rgb(var(--shadow-color) / 0.06);
+  --shadow-sm: 0 1px 2px rgb(var(--shadow-color) / 0.06), 0 2px 6px rgb(var(--shadow-color) / 0.06);
+  --shadow-md: 0 2px 4px rgb(var(--shadow-color) / 0.05), 0 8px 24px rgb(var(--shadow-color) / 0.08);
+  --shadow-lg: 0 8px 16px rgb(var(--shadow-color) / 0.08), 0 24px 48px rgb(var(--shadow-color) / 0.14);
 }
 
-/* Explicit Utility Classes to guarantee 100% reliable rendering */
-.bg-bg {
-  background-color: #F4FBF7 !important;
+/* ------------------------------------------------------------------
+   3) Static scales
+   ------------------------------------------------------------------ */
+@theme {
+  --radius-xs: 0.375rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+  --radius-3xl: 1.75rem;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --animate-fade-in: fade-in 160ms var(--ease-out) both;
+  --animate-dialog-in: dialog-in 220ms var(--ease-out) both;
+  --animate-sheet-in: sheet-in 360ms var(--ease-drawer) both;
+  --animate-pop-in: pop-in 160ms var(--ease-out) both;
+  --animate-toast-in: toast-in 320ms var(--ease-out) both;
+  --animate-rise-in: rise-in 260ms var(--ease-out) both;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes dialog-in {
+    from { opacity: 0; transform: translateY(6px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes sheet-in {
+    from { transform: translateY(100%); }
+    to { transform: none; }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(12px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes rise-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
 }
 
-.bg-surface {
-  background-color: #FFFFFF !important;
+/* ------------------------------------------------------------------
+   Base
+   ------------------------------------------------------------------ */
+@layer base {
+  html {
+    background-color: var(--background);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: var(--highlight);
+    color: #141a16;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+
+  /* Tabular figures for countdowns, sizes and quotas */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-.text-ink {
-  color: #10241B !important;
+/* Utility: hide scrollbars on horizontal chip rows while keeping them scrollable */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
-.text-muted {
-  color: #587063 !important;
+/* Utility: pressable feedback for buttons and tappable cards */
+@utility pressable {
+  transition-property: transform, background-color, border-color, color, box-shadow;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out);
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
 }
 
-.border-line {
-  border-color: #D5EADF !important;
+/* Highlighter swipe — the one yellow accent, used sparingly */
+@utility marker {
+  background-image: linear-gradient(
+    100deg,
+    transparent 0.2em,
+    var(--highlight) 0.2em,
+    var(--highlight) calc(100% - 0.15em),
+    transparent calc(100% - 0.15em)
+  );
+  background-size: 100% 0.42em;
+  background-position: 0 88%;
+  background-repeat: no-repeat;
 }
 
-.border-ink {
-  border-color: #10241B !important;
+/* View transitions: keep the page clickable while animating */
+::view-transition {
+  pointer-events: none;
 }
 
-.bg-mint {
-  background-color: #E3F8EC !important;
-}
-
-.text-brand {
-  color: #19C37D !important;
-}
-
-.bg-brand {
-  background-color: #19C37D !important;
-}
-
-.text-brand-deep {
-  color: #087443 !important;
-}
-
-.bg-brand-deep {
-  background-color: #087443 !important;
-}
-
-.bg-hl {
-  background-color: #FFE45C !important;
-}
-
-.bg-hl-soft {
-  background-color: #FFF4B8 !important;
-}
-
-.bg-danger {
-  background-color: #D92D3A !important;
-}
-
-.text-danger {
-  color: #D92D3A !important;
-}
-
-.bg-danger-soft {
-  background-color: #FFEAEC !important;
-}
-
-/* Custom Sticker Shadows from design.md */
-.shadow-sticker {
-  box-shadow: 4px 4px 0 #10241B !important;
-}
-
-.shadow-sticker-sm {
-  box-shadow: 2px 2px 0 #10241B !important;
-}
-
-.shadow-sticker-lg {
-  box-shadow: 6px 6px 0 #10241B !important;
-}
-
-.shadow-soft {
-  box-shadow: 0 1px 2px rgba(8, 116, 67, 0.06), 0 8px 24px rgba(8, 116, 67, 0.08) !important;
-}
-
-/* Tactile Button Utilities */
-.btn-tactile {
-  transition: all 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.btn-tactile:hover {
-  transform: translateY(-1px);
-}
-
-.btn-tactile:active {
-  transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0 #10241B !important;
-}
-
-/* Dog-ear corner fold effect for papers */
-.paper-sheet {
-  position: relative;
-  background: #ffffff;
-  border: 1.5px solid #10241B;
-  box-shadow: 3px 3px 0 #10241B;
-  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.dog-ear-corner {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 0;
-  height: 0;
-  border-style: solid;
-  border-width: 0 16px 16px 0;
-  border-color: transparent #D5EADF transparent transparent;
-  box-shadow: -1px 1px 2px rgba(16, 36, 27, 0.15);
-}
-
-.font-display {
-  font-family: var(--font-bricolage), system-ui, sans-serif !important;
+@media (prefers-reduced-motion: reduce) {
+  /* Fewer animations, not none: keep fades, drop movement. */
+  .animate-dialog-in,
+  .animate-sheet-in,
+  .animate-pop-in,
+  .animate-toast-in,
+  .animate-rise-in {
+    animation-name: fade-in !important;
+  }
+  .pressable:active:not(:disabled) {
+    transform: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
 }

@@ -1,419 +1,452 @@
 "use client";
 
-import { useState } from "react";
+import { isValidElement, useId, useRef, useState, type ReactNode } from "react";
+import { Check, Plus, Printer, RotateCcw, Search, SearchX, Smartphone, X } from "lucide-react";
 import { InfoPageLayout } from "@/components/InfoPageLayout";
-import {
-  HelpCircle,
-  Search,
-  ChevronDown,
-  Smartphone,
-  Printer,
-  ShieldCheck,
-  FileQuestion,
-  Lock,
-  RotateCcw,
-  Sparkles,
-  MessageSquare,
-  Check,
-  CheckCircle2,
-  AlertCircle,
-  ExternalLink,
-} from "lucide-react";
+import { Button, ButtonLink, IconButton } from "@/components/ui/button";
+import { Input } from "@/components/ui/field";
+import { cn } from "@/lib/utils";
+
+type Category = "cara-pakai" | "keamanan" | "cetak" | "file";
+type Filter = "all" | Category;
 
 interface FaqItem {
   id: string;
-  category: "cara-pakai" | "keamanan" | "cetak" | "file";
+  category: Category;
   question: string;
-  answer: React.ReactNode;
+  /** Extra words people may type (synonyms, English terms) that are not in the answer. */
+  keywords: string;
+  answer: ReactNode;
 }
+
+const CATEGORIES: { id: Filter; label: string }[] = [
+  { id: "all", label: "Semua" },
+  { id: "cara-pakai", label: "Cara pakai" },
+  { id: "keamanan", label: "PIN & keamanan" },
+  { id: "cetak", label: "Cetak" },
+  { id: "file", label: "File & masa simpan" },
+];
 
 const FAQS: FaqItem[] = [
   {
     id: "faq-1",
     category: "cara-pakai",
-    question: "Bagaimana cara upload file dari HP tanpa login WhatsApp di fotokopi?",
+    question: "Bagaimana cara mengirim file dari HP tanpa login WhatsApp di fotokopi?",
+    keywords: "upload unggah handphone hp qr scan kamera whatsapp wa",
     answer: (
-      <div className="space-y-2 text-xs sm:text-sm text-[#587063] leading-relaxed">
-        <p>Sangat mudah, Anda tidak perlu mengunduh aplikasi apa pun:</p>
-        <ol className="list-decimal pl-5 space-y-1">
-          <li>Buka situs <b>wert.web.id</b> di komputer fotokopi dan ketik nama halaman Anda (misal: <code>wert.web.id/namamu</code>).</li>
-          <li>Klik tombol <b>Upload dari HP</b> atau lihat kode QR yang tampil di layar komputer.</li>
-          <li>Buka kamera ponsel Anda, scan kode QR tersebut, lalu pilih file tugas Anda dari HP.</li>
-          <li>File Anda akan langsung muncul di layar komputer fotokopi secara instan!</li>
+      <>
+        <p>Kamu tidak perlu memasang aplikasi apa pun:</p>
+        <ol>
+          <li>
+            Di komputer fotokopi, buka <code>wert.web.id/namamu</code>. Masukkan PIN kalau kamu memasangnya.
+          </li>
+          <li>
+            Tekan <strong>Dari HP</strong>. Kode QR akan muncul di layar.
+          </li>
+          <li>Scan kode QR itu dengan kamera HP, lalu pilih file tugasmu. HP tidak perlu login, dan kodenya berlaku 10 menit.</li>
+          <li>File langsung muncul di layar komputer, siap dicek dan dicetak.</li>
         </ol>
-      </div>
+      </>
     ),
   },
   {
     id: "faq-2",
     category: "keamanan",
-    question: "Apakah orang lain atau tukang fotokopi bisa melihat file pribadi saya?",
+    question: "Apakah orang lain atau petugas fotokopi bisa melihat file saya?",
+    keywords: "privasi aman orang lain lihat kunci pin password",
     answer: (
-      <div className="space-y-2 text-xs sm:text-sm text-[#587063] leading-relaxed">
+      <>
         <p>
-          Secara default, halaman Anda dapat diakses oleh siapa pun yang mengetahui nama room Anda. Namun, Anda dapat mengaktifkan <b>PIN 4-digit</b> di menu <b>Pengaturan Akun</b>.
+          Tergantung apakah kamu memasang PIN. Tanpa PIN, siapa pun yang tahu nama halamanmu bisa membukanya.
         </p>
         <p>
-          Setelah PIN diaktifkan, siapa pun yang membuka <code>wert.web.id/namamu</code> harus memasukkan 4 angka PIN yang benar sebelum dapat melihat daftar tugas Anda.
+          Pasang <strong>PIN 4 angka</strong> saat membuat halaman atau lewat <strong>Pengaturan</strong>. Setelah itu,
+          halamanmu hanya bisa dibuka dengan PIN yang benar. Kalau PIN salah 5 kali, halaman dikunci selama 15 menit.
         </p>
-      </div>
+        <p>
+          Ingat, file yang sedang kamu buka tetap terlihat di layar komputer. Setelah mencetak, tekan{" "}
+          <strong>Keluar</strong>.
+        </p>
+      </>
     ),
   },
   {
     id: "faq-3",
     category: "keamanan",
-    question: "Apa itu Recovery Code (WERT-XXXX-XXXX) dan bagaimana jika saya lupa PIN?",
+    question: "Apa itu kode pemulihan, dan bagaimana kalau saya lupa PIN?",
+    keywords: "lupa pin recovery code reset kosongkan hilang nama lain",
     answer: (
-      <div className="space-y-2 text-xs sm:text-sm text-[#587063] leading-relaxed">
+      <>
         <p>
-          <b>Recovery Code</b> adalah kunci darurat 14 karakter yang diberikan satu kali saat pertama kali Anda membuat akun.
+          Kode pemulihan berbentuk <code>WERT-XXXX-XXXX</code>. Kode ini muncul <strong>satu kali</strong> setiap kali
+          kamu memasang atau mengganti PIN, baik saat membuat halaman maupun lewat Pengaturan. Simpan baik-baik, misalnya dengan
+          mencatat atau memotretnya.
         </p>
         <p>
-          Jika Anda lupa PIN 4-digit Anda, klik opsi <i>&quot;Lupa PIN?&quot;</i> pada kotak login, lalu masukkan Recovery Code tersebut untuk mengatur ulang PIN Anda seketika tanpa kehilangan file tugas.
+          Lupa PIN? Pilih <strong>Lupa PIN?</strong> di kotak masuk, lalu masukkan kode pemulihan untuk membuat PIN baru.
+          File-filemu tidak ikut terhapus, dan kamu akan mendapat kode pemulihan yang baru.
         </p>
-      </div>
+        <p>
+          Kalau kode pemulihannya juga hilang, halaman itu tidak bisa dibuka lagi — demi keamanan, tidak ada yang bisa
+          mereset PIN orang lain. Buat halaman dengan nama lain. File di halaman lama tetap hilang sesuai jadwal, dan
+          namanya bebas dipakai lagi setelah 30 hari tidak dibuka dan tidak berisi file.
+        </p>
+      </>
     ),
   },
   {
     id: "faq-4",
     category: "cetak",
-    question: "Mengapa format Word (.docx) saya tidak berantakan saat dibuka di fotokopian?",
+    question: "Bagaimana supaya format Word (.docx) tidak berantakan saat dicetak?",
+    keywords: "word docx berantakan margin format tata letak print pdf",
     answer: (
-      <div className="space-y-2 text-xs sm:text-sm text-[#587063] leading-relaxed">
+      <>
         <p>
-          Komputer fotokopian sering kali memakai versi Microsoft Word yang berbeda dari laptop Anda, sehingga margin dan nomor halaman sering bergeser.
+          Komputer fotokopi sering memakai versi Microsoft Word yang berbeda dengan laptopmu, sehingga margin, nomor
+          halaman, atau tabel bisa bergeser.
         </p>
         <p>
-          Wert menggunakan mesin render pratinjau in-browser berstandar A4 yang menjaga tata letak, margin, dan tabel tetap rapi sebagaimana dokumen aslinya, serta langsung memicu dialog cetak printer bawaan browser.
+          wert menampilkan pratinjau dokumen di browser, jadi kamu bisa mengecek isinya sebelum mencetak. Pratinjau Word
+          berupa tampilan sederhana, jadi tata letaknya bisa sedikit berbeda dari aslinya.
         </p>
-      </div>
+        <p>
+          Kalau tata letaknya penting, misalnya laporan atau skripsi, <strong>simpan dulu sebagai PDF</strong> dari HP
+          atau laptopmu sebelum diunggah. PDF menjaga tata letaknya tetap sama di komputer mana pun.
+        </p>
+      </>
     ),
   },
   {
     id: "faq-5",
     category: "file",
-    question: "Format file apa saja yang didukung oleh Wert?",
+    question: "File apa saja yang bisa diunggah?",
+    keywords: "format jenis tipe ekstensi ukuran batas kuota mb link drive canva google",
     answer: (
-      <div className="space-y-2 text-xs sm:text-sm text-[#587063] leading-relaxed">
-        <p>Wert mendukung seluruh format berkas tugas perkuliahan dan sekolah umum:</p>
-        <ul className="list-disc pl-5 space-y-1">
-          <li><b>Dokumen:</b> PDF (<code>.pdf</code>), Microsoft Word (<code>.docx</code>, <code>.doc</code>), Excel (<code>.xlsx</code>, <code>.xls</code>), PowerPoint (<code>.pptx</code>, <code>.ppt</code>).</li>
-          <li><b>Gambar & Scan:</b> JPG, JPEG, PNG, WEBP, dan HEIC (format kamera iPhone).</li>
-          <li><b>Arsip:</b> File ZIP (dapat diinspeksi isinya secara aman tanpa mengekstrak).</li>
+      <>
+        <ul>
+          <li>
+            <strong>Dokumen:</strong> PDF, Word (.docx), Excel (.xlsx), dan PowerPoint (.pptx).
+          </li>
+          <li>
+            <strong>Gambar:</strong> JPG/JPEG, PNG, dan HEIC (format foto iPhone).
+          </li>
+          <li>
+            <strong>Arsip:</strong> ZIP. Isinya bisa kamu lihat tanpa perlu diekstrak di komputer.
+          </li>
+          <li>
+            <strong>Tautan:</strong> kamu juga bisa menyimpan tautan Google Drive, Docs, Canva, dan lainnya.
+          </li>
         </ul>
-        <p>Batas ukuran per file adalah <b>50 MB</b>, dengan total kapasitas room hingga <b>100 MB</b>.</p>
-      </div>
+        <p>
+          Batasnya <strong>50 MB per file</strong>, serta total <strong>100 MB dan 20 file per halaman</strong>.
+        </p>
+        <p>Format lama seperti .doc, .xls, dan .ppt belum didukung. Simpan ulang sebagai .docx, .xlsx, .pptx, atau PDF.</p>
+      </>
     ),
   },
   {
     id: "faq-6",
     category: "file",
-    question: "Berapa lama file saya akan tersimpan sebelum terhapus otomatis?",
+    question: "Berapa lama file saya disimpan?",
+    keywords: "hapus otomatis 24 jam perpanjang kedaluwarsa expired lama simpan",
     answer: (
-      <div className="space-y-2 text-xs sm:text-sm text-[#587063] leading-relaxed">
+      <>
         <p>
-          Secara default, seluruh file akan <b>terhapus permanen setelah 24 jam</b> sejak diunggah. Terdapat hitung mundur (countdown pill) di setiap kartu file.
+          Secara bawaan, file <strong>terhapus otomatis 24 jam</strong> setelah diunggah. Setiap file menampilkan hitung
+          mundurnya.
         </p>
         <p>
-          Jika Anda masih butuh waktu, Anda dapat mengklik menu titik tiga (⋮) pada kartu file dan memilih <b>Perpanjang 24 Jam</b> atau <b>Simpan Terus</b>.
+          Butuh lebih lama? Buka menu titik tiga pada file, lalu pilih <strong>Perpanjang 24 jam</strong> atau matikan
+          hapus otomatis untuk file itu. Kamu juga bisa mematikannya untuk semua file di Pengaturan.
         </p>
-      </div>
+      </>
     ),
   },
   {
     id: "faq-7",
     category: "cara-pakai",
-    question: "Bagaimana cara mengganti file yang salah revisi tanpa mengubah URL room?",
+    question: "Bagaimana mengganti file yang salah tanpa mengubah alamat halaman?",
+    keywords: "ganti revisi update perbarui salah file",
     answer: (
-      <div className="space-y-2 text-xs sm:text-sm text-[#587063] leading-relaxed">
-        <p>
-          Klik menu titik tiga (⋮) pada file yang ingin diganti, lalu pilih <b>Ganti File (Update)</b>. Unggah revisi baru Anda. File lama akan diganti secara atomik tanpa mengubah urutan antrean cetak Anda.
-        </p>
-      </div>
+      <p>
+        Buka menu titik tiga pada file yang ingin diganti, pilih <strong>Ganti dengan versi baru</strong>, lalu unggah versi barunya.
+        File lama diganti, dan alamat halamanmu tetap sama.
+      </p>
     ),
   },
   {
     id: "faq-8",
     category: "cetak",
-    question: "Apa fungsi fitur Auto-Logout Timer setelah mencetak?",
+    question: "Apa gunanya hitung mundur keluar setelah mencetak?",
+    keywords: "logout keluar otomatis auto timer sesi komputer umum",
     answer: (
-      <div className="space-y-2 text-xs sm:text-sm text-[#587063] leading-relaxed">
+      <>
         <p>
-          Banyak mahasiswa lupa menutup browser saat terburu-buru meninggalkan meja fotokopi. Setelah Anda mengklik <b>Cetak Dokumen</b>, Wert akan menampilkan banner hitung mundur <b>60 detik</b>.
+          Banyak orang lupa keluar saat buru-buru meninggalkan komputer fotokopi. Setelah kamu menekan{" "}
+          <strong>Cetak</strong>, wert menawarkan untuk keluar dan menampilkan hitung mundur <strong>60 detik</strong>.
         </p>
         <p>
-          Jika tidak ada pembatalan, sistem akan otomatis mengeluarkan sesi Anda agar pengguna komputer rental berikutnya tidak dapat melihat dokumen Anda.
+          Kalau tidak dibatalkan, kamu keluar otomatis, jadi halamanmu tidak dibiarkan terbuka di komputer itu. Sesi juga
+          berakhir sendiri setelah 30 menit tidak dipakai.
         </p>
-      </div>
+      </>
     ),
   },
 ];
 
-export default function BantuanPage() {
-  const [activeTab, setActiveTab] = useState<"all" | "cara-pakai" | "keamanan" | "cetak" | "file">("all");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [expandedFaqId, setExpandedFaqId] = useState<string | null>("faq-1");
-  const [userRoleGuide, setUserRoleGuide] = useState<"student" | "photocopy">("student");
+/** Plain text of a JSX answer, so search also matches what the answers say. */
+function textOf(node: ReactNode): string {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join(" ");
+  if (isValidElement<{ children?: ReactNode }>(node)) return textOf(node.props.children);
+  return "";
+}
 
-  const filteredFaqs = FAQS.filter((faq) => {
-    if (activeTab !== "all" && faq.category !== activeTab) return false;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      return faq.question.toLowerCase().includes(q);
-    }
-    return true;
+const SEARCH_INDEX = new Map(
+  FAQS.map((faq) => [faq.id, `${faq.question} ${faq.keywords} ${textOf(faq.answer)}`.toLowerCase()])
+);
+
+const GUIDES = [
+  {
+    title: "Untuk kamu",
+    icon: Smartphone,
+    steps: [
+      <>
+        Unggah file tugas ke <strong>wert.web.id/namamu</strong> dari HP atau laptop. Bisa dari rumah.
+      </>,
+      <>Di komputer fotokopi, buka alamat yang sama. Masukkan PIN kalau kamu memasangnya.</>,
+      <>
+        Lupa mengunggah? Tekan <strong>Dari HP</strong> dan scan kode QR-nya dengan kamera HP.
+      </>,
+      <>
+        Cek pratinjaunya, tekan <strong>Cetak</strong>, lalu <strong>Keluar</strong>.
+      </>,
+    ],
+  },
+  {
+    title: "Untuk petugas fotokopi",
+    icon: Printer,
+    steps: [
+      <>Tanyakan nama halaman pelanggan, lalu ketik alamatnya di browser.</>,
+      <>Kalau halamannya memakai PIN, biarkan pelanggan mengetiknya sendiri.</>,
+      <>
+        Buka file, cek pratinjaunya, lalu tekan <strong>Cetak</strong>.
+      </>,
+      <>
+        Setelah selesai, pastikan pelanggan menekan <strong>Keluar</strong>. Tidak perlu WhatsApp Web atau flashdisk.
+      </>,
+    ],
+  },
+];
+
+const proseClasses = cn(
+  "space-y-3 text-[15px] leading-relaxed text-muted-foreground",
+  "[&_strong]:font-semibold [&_strong]:text-foreground",
+  "[&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5",
+  "[&_li]:marker:text-subtle-foreground",
+  "[&_code]:rounded-md [&_code]:bg-surface-sunken [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.875em] [&_code]:text-foreground"
+);
+
+export default function BantuanPage() {
+  const [category, setCategory] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const searchId = useId();
+
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const isFiltering = category !== "all" || terms.length > 0;
+
+  // Every typed word must appear in the question, answer or keywords.
+  const results = FAQS.filter((faq) => {
+    if (category !== "all" && faq.category !== category) return false;
+    const haystack = SEARCH_INDEX.get(faq.id) ?? "";
+    return terms.every((term) => haystack.includes(term));
   });
 
-  const toggleFaq = (id: string) => {
-    setExpandedFaqId((prev) => (prev === id ? null : id));
+  const resetFilters = () => {
+    setQuery("");
+    setCategory("all");
+    searchRef.current?.focus();
   };
 
   return (
     <InfoPageLayout
-      title="Pusat Bantuan & FAQ"
-      subtitle="Temukan jawaban cepat seputar cara upload file dari smartphone, pratinjau dokumen, pengaturan PIN keamanan, dan tips cetak tugas di komputer fotokopian."
-      badge="Panduan & Bantuan"
+      title="Pusat bantuan"
+      subtitle="Jawaban singkat soal mengirim file dari HP, PIN, pratinjau, dan mencetak di komputer fotokopi."
     >
-      <div className="flex flex-col gap-8 text-left">
-        {/* Quick Interactive Search */}
-        <div className="relative w-full">
-          <Search className="w-5 h-5 text-[#587063] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari kendala atau pertanyaan (contoh: lupa PIN, upload dari HP, format file)..."
-            className="w-full pl-12 pr-4 py-3.5 rounded-2xl bg-white border-2 border-[#D5EADF] text-sm text-[#10241B] placeholder-[#587063] focus:outline-none focus:border-[#087443] focus:ring-4 focus:ring-[#19C37D]/20 shadow-xs transition"
-          />
-        </div>
+      <div className="flex flex-col gap-14">
+        {/* FAQ: search + category filter + accordions */}
+        <section aria-labelledby="faq-judul">
+          <h2 id="faq-judul" className="font-display text-2xl font-bold tracking-[-0.02em]">
+            Pertanyaan yang sering muncul
+          </h2>
 
-        {/* Dual-Perspective Guide Switcher (Mahasiswa vs Fotokopi) */}
-        <div className="p-6 rounded-[28px] bg-white border border-[#D5EADF] shadow-soft flex flex-col gap-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#D5EADF] pb-4">
-            <div>
-              <span className="text-[11px] font-mono font-bold text-[#087443] uppercase tracking-wider">
-                Panduan Kilat 3 Langkah
-              </span>
-              <h2 className="font-display font-extrabold text-xl text-[#10241B] mt-0.5">
-                Cara Kerja Wert di Meja Fotokopi
-              </h2>
-            </div>
-
-            {/* Role Switcher Pill */}
-            <div className="flex items-center bg-[#F4FBF7] p-1 rounded-xl border border-[#D5EADF] self-start sm:self-auto">
-              <button
-                type="button"
-                onClick={() => setUserRoleGuide("student")}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  userRoleGuide === "student"
-                    ? "bg-[#087443] text-white shadow-xs"
-                    : "text-[#587063] hover:text-[#10241B]"
-                }`}
-              >
-                <Smartphone className="w-3.5 h-3.5" />
-                <span>Untuk Pelajar / Mahasiswa</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setUserRoleGuide("photocopy")}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  userRoleGuide === "photocopy"
-                    ? "bg-[#087443] text-white shadow-xs"
-                    : "text-[#587063] hover:text-[#10241B]"
-                }`}
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Untuk Operator Fotokopi</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Guide Content: Student Perspective */}
-          {userRoleGuide === "student" && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="p-4 rounded-2xl bg-[#F4FBF7] border border-[#D5EADF] flex flex-col justify-between gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#E3F8EC] text-[#087443] font-display font-bold text-sm flex items-center justify-center">
-                  1
-                </div>
-                <div>
-                  <h3 className="font-display font-bold text-sm text-[#10241B]">Scan QR Komputer</h3>
-                  <p className="text-xs text-[#587063] mt-1 leading-relaxed">
-                    Lihat layar komputer fotokopi, buka kamera HP Anda dan arahkan ke kode QR yang tersedia.
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-[#F4FBF7] border border-[#D5EADF] flex flex-col justify-between gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#E4EEFF] text-[#1D4ED8] font-display font-bold text-sm flex items-center justify-center">
-                  2
-                </div>
-                <div>
-                  <h3 className="font-display font-bold text-sm text-[#10241B]">Pilih File dari HP</h3>
-                  <p className="text-xs text-[#587063] mt-1 leading-relaxed">
-                    Pilih file tugas (.docx, .pdf, atau foto scan) dari galeri atau berkas smartphone Anda.
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-[#F4FBF7] border border-[#D5EADF] flex flex-col justify-between gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#FFF4B8] text-[#10241B] font-display font-bold text-sm flex items-center justify-center">
-                  3
-                </div>
-                <div>
-                  <h3 className="font-display font-bold text-sm text-[#10241B]">Muncul & Siap Cetak</h3>
-                  <p className="text-xs text-[#587063] mt-1 leading-relaxed">
-                    File Anda seketika muncul di monitor komputer fotokopi tanpa riwayat chat yang tertinggal.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Guide Content: Photocopy Operator Perspective */}
-          {userRoleGuide === "photocopy" && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="p-4 rounded-2xl bg-[#F4FBF7] border border-[#D5EADF] flex flex-col justify-between gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#E3F8EC] text-[#087443] font-display font-bold text-sm flex items-center justify-center">
-                  1
-                </div>
-                <div>
-                  <h3 className="font-display font-bold text-sm text-[#10241B]">Buka Room Pelanggan</h3>
-                  <p className="text-xs text-[#587063] mt-1 leading-relaxed">
-                    Cukup ketik <code>wert.web.id/namamu</code> sesuai nama yang disebutkan pelanggan di meja.
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-[#F4FBF7] border border-[#D5EADF] flex flex-col justify-between gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#E4EEFF] text-[#1D4ED8] font-display font-bold text-sm flex items-center justify-center">
-                  2
-                </div>
-                <div>
-                  <h3 className="font-display font-bold text-sm text-[#10241B]">1-Klik &quot;Lihat & Cetak&quot;</h3>
-                  <p className="text-xs text-[#587063] mt-1 leading-relaxed">
-                    Klik tombol hijau pada kartu dokumen untuk membuka pratinjau terang dan langsung memicu print.
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-[#F4FBF7] border border-[#D5EADF] flex flex-col justify-between gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#FFF4B8] text-[#10241B] font-display font-bold text-sm flex items-center justify-center">
-                  3
-                </div>
-                <div>
-                  <h3 className="font-display font-bold text-sm text-[#10241B]">Komputer Bersih & Cepat</h3>
-                  <p className="text-xs text-[#587063] mt-1 leading-relaxed">
-                    Komputer tidak lemot oleh ribuan unduhan file WhatsApp dan bebas dari virus flashdisk asing.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* FAQ Accordion Section */}
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h2 className="font-display font-extrabold text-2xl text-[#10241B]">
-              Pertanyaan yang Sering Diajukan (FAQ)
-            </h2>
-
-            {/* Category Filter Chips */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none text-xs">
-              {[
-                { id: "all", label: "Semua" },
-                { id: "cara-pakai", label: "📱 Cara Pakai" },
-                { id: "keamanan", label: "🔒 Keamanan & PIN" },
-                { id: "cetak", label: "🖨️ Cetak & Format" },
-                { id: "file", label: "📁 Kuota & Waktu" },
-              ].map((chip) => (
-                <button
-                  key={chip.id}
-                  type="button"
-                  onClick={() => setActiveTab(chip.id as any)}
-                  className={`px-3 py-1.5 rounded-full font-semibold transition-all shrink-0 cursor-pointer ${
-                    activeTab === chip.id
-                      ? "bg-[#087443] text-white shadow-xs"
-                      : "bg-white text-[#587063] hover:text-[#10241B] border border-[#D5EADF]"
-                  }`}
+          <div className="mt-5 flex flex-col gap-4">
+            <div className="relative">
+              <label htmlFor={searchId} className="sr-only">
+                Cari pertanyaan
+              </label>
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-subtle-foreground"
+                aria-hidden
+              />
+              <Input
+                ref={searchRef}
+                id={searchId}
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && query) {
+                    e.preventDefault();
+                    setQuery("");
+                  }
+                }}
+                placeholder="Cari, misalnya: lupa PIN, dari HP, format file"
+                autoComplete="off"
+                enterKeyHint="search"
+                className="pl-11 pr-12 [&::-webkit-search-cancel-button]:appearance-none"
+              />
+              {query && (
+                <IconButton
+                  label="Hapus pencarian"
+                  onClick={() => {
+                    setQuery("");
+                    searchRef.current?.focus();
+                  }}
+                  className="absolute right-0.5 top-1/2 -translate-y-1/2"
                 >
-                  {chip.label}
-                </button>
-              ))}
+                  <X aria-hidden />
+                </IconButton>
+              )}
             </div>
-          </div>
 
-          {/* Accordion List */}
-          {filteredFaqs.length === 0 ? (
-            <div className="p-8 rounded-[24px] bg-white border border-[#D5EADF] text-center text-xs text-[#587063]">
-              Tidak ditemukan pertanyaan yang cocok dengan pencarian &quot;{searchQuery}&quot;.
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {filteredFaqs.map((faq) => {
-                const isOpen = expandedFaqId === faq.id;
+            <div role="group" aria-label="Kategori pertanyaan" className="flex flex-wrap gap-2">
+              {CATEGORIES.map((chip) => {
+                const active = category === chip.id;
                 return (
-                  <div
-                    key={faq.id}
-                    className={`rounded-[20px] bg-white border transition-all overflow-hidden ${
-                      isOpen
-                        ? "border-[#087443] shadow-md ring-2 ring-[#087443]/10"
-                        : "border-[#D5EADF] hover:border-[#087443]/40 shadow-xs"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => toggleFaq(faq.id)}
-                      className="w-full p-4 sm:p-5 flex items-center justify-between gap-4 text-left cursor-pointer select-none"
-                    >
-                      <span className="font-display font-bold text-sm sm:text-base text-[#10241B]">
-                        {faq.question}
-                      </span>
-                      <div
-                        className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-transform duration-200 ${
-                          isOpen ? "rotate-180 bg-[#E3F8EC] text-[#087443]" : "bg-[#F4FBF7] text-[#587063]"
-                        }`}
-                      >
-                        <ChevronDown className="w-4 h-4" />
-                      </div>
-                    </button>
-
-                    {isOpen && (
-                      <div className="px-4 pb-5 sm:px-5 sm:pb-5 pt-1 border-t border-[#D5EADF]/60 animate-in fade-in duration-150">
-                        {faq.answer}
-                      </div>
+                  <button
+                    key={chip.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setCategory(chip.id)}
+                    className={cn(
+                      "pressable inline-flex h-10 items-center gap-1.5 rounded-full border px-4 text-sm whitespace-nowrap",
+                      active
+                        ? "border-primary/60 bg-brand-subtle font-semibold text-brand-subtle-foreground"
+                        : "border-border bg-surface font-medium text-muted-foreground hover:border-border-strong/40 hover:text-foreground"
                     )}
-                  </div>
+                  >
+                    {active && <Check className="-ml-1 size-4" aria-hidden />}
+                    {chip.label}
+                  </button>
                 );
               })}
             </div>
-          )}
-        </div>
-
-        {/* Contact & Feedback Box */}
-        <div className="p-6 sm:p-8 rounded-[28px] bg-[#E3F8EC] border border-[#D5EADF] flex flex-col sm:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-4 text-left">
-            <div className="w-12 h-12 rounded-2xl bg-[#087443] text-white flex items-center justify-center shrink-0 border-2 border-[#10241B] shadow-sticker-sm">
-              <MessageSquare className="w-6 h-6" />
-            </div>
-            <div>
-              <h3 className="font-display font-bold text-base sm:text-lg text-[#10241B]">
-                Punya Pertanyaan Lain atau Kendala Teknis?
-              </h3>
-              <p className="text-xs sm:text-sm text-[#587063] mt-0.5">
-                Kami siap membantu penyelesaian kendala cetak tugas atau menerima saran fitur baru.
-              </p>
-            </div>
           </div>
 
-          <a
-            href="mailto:bantuan@wert.web.id"
-            className="px-5 py-2.5 rounded-xl bg-[#087443] hover:bg-[#065b34] text-white font-display text-xs sm:text-sm font-bold flex items-center gap-2 transition-all btn-tactile shadow-xs shrink-0 cursor-pointer"
-          >
-            <span>Hubungi Kami</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
-        </div>
+          {/* Persistent live region so result changes are announced to screen readers */}
+          <div aria-live="polite" aria-atomic="true">
+            {isFiltering &&
+              (results.length > 0 ? (
+                <p className="mt-5 text-sm text-subtle-foreground">
+                  Menampilkan <span className="tabular">{results.length}</span> dari{" "}
+                  <span className="tabular">{FAQS.length}</span> pertanyaan
+                </p>
+              ) : (
+                <p className="sr-only">Tidak ada pertanyaan yang cocok.</p>
+              ))}
+          </div>
+
+          {results.length > 0 ? (
+            <div className={cn("divide-y divide-border border-y border-border", isFiltering ? "mt-3" : "mt-6")}>
+              {results.map((faq) => (
+                <details key={faq.id} id={faq.id} className="group">
+                  <summary className="flex min-h-14 list-none items-center justify-between gap-4 py-4 text-left text-base font-semibold hover:text-brand-text [&::-webkit-details-marker]:hidden">
+                    {faq.question}
+                    <Plus
+                      className="size-5 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-45"
+                      aria-hidden
+                    />
+                  </summary>
+                  <div className={cn(proseClasses, "-mt-1 pb-5 pr-2 sm:pr-8")}>{faq.answer}</div>
+                </details>
+              ))}
+            </div>
+          ) : (
+            <div
+              className="mt-5 flex flex-col items-start gap-4 rounded-2xl border border-dashed border-border-strong/40 bg-surface px-5 py-7 sm:px-7"
+            >
+              <SearchX className="size-6 text-subtle-foreground" aria-hidden />
+              <div>
+                <p className="font-semibold text-foreground">
+                  {query.trim() ? `Belum ada jawaban untuk “${query.trim()}”` : "Belum ada pertanyaan di kategori ini"}
+                </p>
+                <p className="mt-1 text-[15px] leading-relaxed text-muted-foreground">
+                  Coba kata yang lebih umum, misalnya &ldquo;PIN&rdquo; atau &ldquo;HP&rdquo;, atau lihat semua
+                  pertanyaan.
+                </p>
+              </div>
+              <Button variant="secondary" icon={<RotateCcw aria-hidden />} onClick={resetFilters}>
+                Tampilkan semua pertanyaan
+              </Button>
+            </div>
+          )}
+        </section>
+
+        {/* Short how-to for both sides of the counter */}
+        <section aria-labelledby="panduan-judul" className="border-t border-border pt-10">
+          <h2 id="panduan-judul" className="font-display text-2xl font-bold tracking-[-0.02em]">
+            Cara pakai di tempat fotokopi
+          </h2>
+          <div className="mt-6 grid gap-10 sm:grid-cols-2 sm:gap-8">
+            {GUIDES.map(({ title, icon: Icon, steps }) => (
+              <div key={title}>
+                <h3 className="flex items-center gap-2.5 font-semibold">
+                  <span className="grid size-9 place-items-center rounded-lg bg-surface-muted text-muted-foreground">
+                    <Icon className="size-[18px]" aria-hidden />
+                  </span>
+                  {title}
+                </h3>
+                <ol className="mt-4 space-y-3.5">
+                  {steps.map((step, i) => (
+                    <li key={i} className="flex gap-3">
+                      <span
+                        className="tabular grid size-6 shrink-0 place-items-center rounded-full border border-border bg-surface text-xs font-semibold text-foreground"
+                        aria-hidden
+                      >
+                        {i + 1}
+                      </span>
+                      <span className="text-[15px] leading-relaxed text-muted-foreground [&_strong]:font-semibold [&_strong]:text-foreground">
+                        {step}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Still stuck */}
+        <section
+          aria-labelledby="bantuan-lain-judul"
+          className="flex flex-col items-start gap-5 rounded-2xl border border-border bg-surface p-6 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:p-8"
+        >
+          <div>
+            <h2 id="bantuan-lain-judul" className="font-display text-xl font-bold tracking-[-0.02em]">
+              Masih butuh bantuan?
+            </h2>
+            <p className="mt-1.5 max-w-md text-[15px] leading-relaxed text-muted-foreground">
+              Cara tercepat adalah mencobanya langsung. Ketik nama halamanmu di beranda. Kalau belum ada, kamu bisa
+              membuatnya saat itu juga.
+            </p>
+          </div>
+          <ButtonLink href="/" variant="primary" className="shrink-0">
+            Buka halamanku
+          </ButtonLink>
+        </section>
       </div>
     </InfoPageLayout>
   );

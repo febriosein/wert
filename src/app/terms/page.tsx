@@ -1,157 +1,129 @@
-import { InfoPageLayout } from "@/components/InfoPageLayout";
-import { FileText, HardDrive, AlertTriangle, ShieldAlert, CheckCircle, Scale } from "lucide-react";
+import Link from "next/link";
 import type { Metadata } from "next";
+import { InfoDefinitions, InfoPageLayout, InfoSection, InfoSummary } from "@/components/InfoPageLayout";
 
 export const metadata: Metadata = {
-  title: "Syarat & Ketentuan - wert.web.id",
-  description: "Ketentuan penggunaan platform cetak dokumen sementara wert.web.id.",
+  title: "Syarat & ketentuan",
+  description: "Aturan dan batas pemakaian wert.web.id, tempat titip file tugas sementara untuk dicetak.",
 };
+
+const linkClass = "font-semibold text-brand-text underline underline-offset-4 hover:no-underline";
 
 export default function TermsPage() {
   return (
     <InfoPageLayout
-      title="Syarat & Ketentuan Layanan"
-      subtitle="Panduan dan batas penggunaan platform wert.web.id untuk memastikan layanan tetap cepat, aman, dan adil bagi seluruh pelajar dan pelaku fotokopi."
-      badge="Aturan Layanan"
+      title="Syarat & ketentuan"
+      subtitle="Aturan singkat supaya wert tetap cepat, aman, dan adil untuk semua orang, baik yang mencetak tugas maupun petugas fotokopi."
     >
-      <div className="flex flex-col gap-6 text-left">
-        {/* Quick Summary Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="p-5 rounded-[22px] bg-white border border-[#D5EADF] shadow-soft flex flex-col justify-between gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#E3F8EC] text-[#087443] flex items-center justify-center border border-[#D5EADF]">
-              <HardDrive className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="font-display font-extrabold text-2xl text-[#10241B]">100 MB</span>
-              <p className="text-xs text-[#587063] mt-0.5">Batas total kuota penyimpanan per room tugas.</p>
-            </div>
-          </div>
+      <div className="flex flex-col gap-10">
+        <InfoSummary
+          items={[
+            "wert adalah tempat titip file sementara untuk dicetak, bukan tempat arsip. Simpan file aslinya di perangkatmu sendiri.",
+            "Batasnya 50 MB per file, serta 100 MB dan 20 file per halaman.",
+            "Jangan unggah file berbahaya, melanggar hukum, atau milik orang lain tanpa izin.",
+            "Di komputer umum, kamu tetap perlu menekan Keluar setelah selesai.",
+            "Layanan disediakan apa adanya. Simpan kode pemulihanmu baik-baik.",
+          ]}
+        />
 
-          <div className="p-5 rounded-[22px] bg-white border border-[#D5EADF] shadow-soft flex flex-col justify-between gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#FFF4B8] text-[#10241B] flex items-center justify-center border border-[#FFE45C]">
-              <FileText className="w-5 h-5 text-[#087443]" />
-            </div>
-            <div>
-              <span className="font-display font-extrabold text-2xl text-[#10241B]">20 File</span>
-              <p className="text-xs text-[#587063] mt-0.5">Maksimal 20 dokumen aktif per akun secara bersamaan.</p>
-            </div>
-          </div>
+        <InfoSection id="layanan" title="Tentang layanan ini">
+          <p>
+            wert.web.id adalah tempat menitipkan file sementara supaya bisa dibuka, dilihat pratinjaunya, dan dicetak dari
+            komputer umum, misalnya di tempat fotokopi.
+          </p>
+          <p>
+            wert <strong>bukan</strong> penyimpanan jangka panjang. File bisa terhapus otomatis, jadi selalu simpan salinan
+            utamanya di HP atau laptopmu sendiri.
+          </p>
+        </InfoSection>
 
-          <div className="p-5 rounded-[22px] bg-white border border-[#D5EADF] shadow-soft flex flex-col justify-between gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#FFEAEC] text-[#D92D3A] flex items-center justify-center border border-red-200">
-              <ShieldAlert className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="font-display font-extrabold text-2xl text-[#10241B]">Magic Bytes</span>
-              <p className="text-xs text-[#587063] mt-0.5">Validasi biner otomatis menolak virus/file menyamar.</p>
-            </div>
-          </div>
-        </div>
+        <InfoSection id="halaman" title="Nama halaman dan PIN">
+          <ul>
+            <li>
+              Tanpa PIN, siapa pun yang tahu nama halamanmu bisa membukanya. Pasang PIN kalau kamu tidak ingin itu terjadi.
+            </li>
+            <li>
+              Kode pemulihan (<code>WERT-XXXX-XXXX</code>) hanya ditampilkan satu kali, saat kamu memasang atau mengganti
+              PIN. Kami tidak bisa menampilkannya lagi atau melihat PIN-mu.
+            </li>
+            <li>
+              Kalau PIN dan kode pemulihan sama-sama hilang, halaman itu tidak bisa dibuka lagi. Buat halaman dengan nama
+              lain; nama lama bebas lagi setelah halamannya kosong dan tidak dibuka selama 30 hari.
+            </li>
+            <li>
+              Halaman yang tidak dibuka selama 30 hari dan sudah tidak berisi file akan dihapus, sehingga namanya bisa
+              dipakai orang lain.
+            </li>
+          </ul>
+        </InfoSection>
 
-        {/* Detailed Terms Container */}
-        <article className="bg-white p-6 sm:p-10 rounded-[28px] border border-[#D5EADF] shadow-soft flex flex-col gap-8 text-[#10241B]">
-          <div className="border-b border-[#D5EADF] pb-4">
-            <span className="text-[11px] font-mono font-semibold text-[#587063] uppercase tracking-wider">
-              Perjanjian Penggunaan
-            </span>
-            <p className="text-xs text-[#587063] mt-1">Terakhir diperbarui: 30 Oktober 2026</p>
-          </div>
+        <InfoSection id="batas" title="Batas pemakaian">
+          <InfoDefinitions
+            items={[
+              { term: "Ukuran per file", detail: <span className="tabular">Maksimal 50 MB</span> },
+              {
+                term: "Per halaman",
+                detail: <span className="tabular">Total 100 MB, maksimal 20 file</span>,
+              },
+              {
+                term: "Jenis file",
+                detail:
+                  "PDF, DOCX, XLSX, PPTX, JPG/JPEG, PNG, HEIC, dan ZIP. Kamu juga bisa menyimpan tautan, misalnya Google Drive, Docs, atau Canva.",
+              },
+              {
+                term: "Masa simpan",
+                detail:
+                  "24 jam setelah diunggah secara bawaan. Bisa diperpanjang, atau hapus otomatisnya dimatikan per file maupun di Pengaturan.",
+              },
+              { term: "Kode QR dari HP", detail: "Berlaku 10 menit, tanpa perlu login di HP." },
+            ]}
+          />
+        </InfoSection>
 
-          {/* Section 1 */}
-          <section className="space-y-3">
-            <h2 className="font-display font-bold text-lg sm:text-xl text-[#10241B] flex items-center gap-2">
-              <span className="w-7 h-7 rounded-lg bg-[#E3F8EC] text-[#087443] text-xs font-mono font-bold flex items-center justify-center">
-                1
-              </span>
-              <span>Sifat & Tujuan Layanan</span>
-            </h2>
-            <p className="text-xs sm:text-sm text-[#587063] leading-relaxed">
-              Platform <b className="text-[#10241B]">wert.web.id</b> disediakan sebagai sarana transfer file sementara (*transient document relay*) untuk memfasilitasi kebutuhan pratinjau dan pencetakan di mesin printer komputer publik.
-            </p>
-            <p className="text-xs sm:text-sm text-[#587063] leading-relaxed">
-              Wert <b>bukan</b> merupakan penyedia media penyimpanan awan (*cloud archive*) jangka panjang. Pengguna diwajibkan tetap menyimpan salinan utama (*master backup*) dokumen tugas di perangkat pribadi masing-masing.
-            </p>
-          </section>
+        <InfoSection id="dilarang" title="Yang tidak boleh diunggah">
+          <ul>
+            <li>Program berbahaya, seperti virus, file yang bisa dijalankan (.exe, .bat, .sh), atau skrip perusak.</li>
+            <li>Konten yang melanggar hukum Indonesia, termasuk pornografi, perjudian, dan materi terorisme.</li>
+            <li>Dokumen atau data rahasia milik orang lain tanpa izin.</li>
+          </ul>
+          <p>
+            Saat diunggah, bagian awal setiap file diperiksa untuk memastikan isinya sesuai dengan ekstensinya. File yang
+            tidak cocok, misalnya program yang namanya diganti menjadi <code>tugas.docx</code>, akan ditolak.
+          </p>
+        </InfoSection>
 
-          {/* Section 2 */}
-          <section className="space-y-3">
-            <h2 className="font-display font-bold text-lg sm:text-xl text-[#10241B] flex items-center gap-2">
-              <span className="w-7 h-7 rounded-lg bg-[#E3F8EC] text-[#087443] text-xs font-mono font-bold flex items-center justify-center">
-                2
-              </span>
-              <span>Batasan Teknis & Kuota Penyimpanan</span>
-            </h2>
-            <div className="border border-[#D5EADF] rounded-2xl overflow-hidden divide-y divide-[#D5EADF] text-xs sm:text-sm">
-              <div className="flex items-center justify-between p-3.5 bg-[#F4FBF7]">
-                <span className="font-semibold text-[#10241B]">Batas Kuota per Room</span>
-                <span className="font-mono font-bold text-[#087443]">100 MB</span>
-              </div>
-              <div className="flex items-center justify-between p-3.5">
-                <span className="font-semibold text-[#10241B]">Batas Ukuran per File</span>
-                <span className="font-mono font-bold text-[#087443]">50 MB</span>
-              </div>
-              <div className="flex items-center justify-between p-3.5 bg-[#F4FBF7]">
-                <span className="font-semibold text-[#10241B]">Maksimal Jumlah File Aktif</span>
-                <span className="font-mono font-bold text-[#087443]">20 File</span>
-              </div>
-              <div className="flex items-center justify-between p-3.5">
-                <span className="font-semibold text-[#10241B]">Format Dokumen Resmi</span>
-                <span className="font-medium text-[#587063]">PDF, DOCX, DOC, XLSX, PPTX, JPG, PNG, WEBP, HEIC, ZIP</span>
-              </div>
-              <div className="flex items-center justify-between p-3.5 bg-[#F4FBF7]">
-                <span className="font-semibold text-[#10241B]">Masa Kedaluwarsa Standar</span>
-                <span className="font-mono font-bold text-[#087443]">24 Jam (Bisa diperpanjang)</span>
-              </div>
-            </div>
-          </section>
+        <InfoSection id="komputer-umum" title="Tanggung jawabmu di komputer umum">
+          <p>
+            wert sudah membantu dengan header anti-cache, sesi yang berakhir sendiri, dan tawaran keluar otomatis setelah
+            mencetak. Tetap saja, komputer fotokopi dipakai banyak orang, jadi <strong>kamu tetap perlu menekan Keluar</strong>{" "}
+            setelah selesai, dan sebaiknya tidak mengunduh file ke komputer tersebut.
+          </p>
+        </InfoSection>
 
-          {/* Section 3 */}
-          <section className="space-y-3">
-            <h2 className="font-display font-bold text-lg sm:text-xl text-[#10241B] flex items-center gap-2">
-              <span className="w-7 h-7 rounded-lg bg-[#E3F8EC] text-[#087443] text-xs font-mono font-bold flex items-center justify-center">
-                3
-              </span>
-              <span>Konten yang Dilarang & Validasi Magic Bytes</span>
-            </h2>
-            <p className="text-xs sm:text-sm text-[#587063] leading-relaxed">
-              Pengguna dilarang keras mengunggah file yang mengandung:
-            </p>
-            <ul className="list-disc pl-5 space-y-1 text-xs sm:text-sm text-[#587063]">
-              <li>Perangkat perusak (*malware*), trojan, virus, berkas executable (.exe, .bat, .sh), atau skrip exploitasi.</li>
-              <li>Konten yang melanggar norma hukum Republik Indonesia (termasuk pornografi, perjudian ilegal, dan materi terorisme).</li>
-              <li>Dokumen curian atau data rahasia pihak ketiga tanpa izin sah.</li>
-            </ul>
-            <p className="text-xs sm:text-sm text-[#587063] leading-relaxed mt-2">
-              🛡️ <b>Verifikasi Magic Bytes:</b> Setiap file diperiksa signature byte biner aslinya di sisi browser dan server. Upaya mengubah ekstensi file berbahaya (misalnya mengubah <code>virus.exe</code> menjadi <code>tugas.docx</code>) akan otomatis ditolak dan diblokir oleh sistem.
-            </p>
-          </section>
+        <InfoSection id="penafian" title="Penafian">
+          <p>
+            Layanan ini disediakan apa adanya. Kami berusaha menjaganya tetap berjalan dengan baik, tapi tidak bisa menjamin
+            wert selalu tersedia atau bebas gangguan.
+          </p>
+          <p>
+            Kami tidak bertanggung jawab atas kerugian karena gangguan jaringan pihak lain, file yang terhapus sesuai
+            pengaturan hapus otomatis, atau kode pemulihan yang hilang.
+          </p>
+        </InfoSection>
 
-          {/* Section 4 */}
-          <section className="space-y-3">
-            <h2 className="font-display font-bold text-lg sm:text-xl text-[#10241B] flex items-center gap-2">
-              <span className="w-7 h-7 rounded-lg bg-[#E3F8EC] text-[#087443] text-xs font-mono font-bold flex items-center justify-center">
-                4
-              </span>
-              <span>Tanggung Jawab di Komputer Umum Fotokopi</span>
-            </h2>
-            <p className="text-xs sm:text-sm text-[#587063] leading-relaxed">
-              Meskipun Wert telah menyediakan proteksi anti-cache dan dialog pengingat keluar (*Auto-Logout Timer*), pengguna tetap bertanggung jawab secara sadar untuk menekan tombol <b>Keluar</b> setelah selesai mencetak dokumen di komputer fotokopian yang dipakai bersama banyak orang.
-            </p>
-          </section>
-
-          {/* Section 5 */}
-          <section className="space-y-3">
-            <h2 className="font-display font-bold text-lg sm:text-xl text-[#10241B] flex items-center gap-2">
-              <span className="w-7 h-7 rounded-lg bg-[#E3F8EC] text-[#087443] text-xs font-mono font-bold flex items-center justify-center">
-                5
-              </span>
-              <span>Penafian & Ketersediaan Layanan</span>
-            </h2>
-            <p className="text-xs sm:text-sm text-[#587063] leading-relaxed">
-              Layanan Wert disediakan dengan dasar *&quot;sebagaimana adanya&quot; (as-is)*. Kami terus berupaya menjaga waktu henti (*uptime*) mendekati 99.9%, namun tidak bertanggung jawab atas kerugian tidak langsung yang disebabkan oleh gangguan jaringan internet pihak ketiga atau kelalaian pengguna dalam menyimpan recovery code PIN.
-            </p>
-          </section>
-        </article>
+        <InfoSection id="perubahan" title="Perubahan ketentuan">
+          <p>
+            Kalau ketentuan ini berubah, tanggal &ldquo;Terakhir diperbarui&rdquo; di atas ikut berubah. Baca juga{" "}
+            <Link href="/privacy" className={linkClass}>
+              kebijakan privasi
+            </Link>{" "}
+            atau buka{" "}
+            <Link href="/bantuan" className={linkClass}>
+              Pusat Bantuan
+            </Link>
+            .
+          </p>
+        </InfoSection>
       </div>
     </InfoPageLayout>
   );

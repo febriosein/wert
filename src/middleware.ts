@@ -41,6 +41,7 @@ export function middleware(request: NextRequest) {
     pathname === "/privacy" ||
     pathname === "/terms" ||
     pathname === "/bantuan" ||
+    pathname === "/alat" ||
     pathname === "/help";
 
   if (!isPublicStatic) {

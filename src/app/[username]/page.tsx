@@ -1,930 +1,612 @@
 "use client";
 
-import { use, useState, useEffect, useCallback, useRef } from "react";
+import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Navbar } from "@/components/Navbar";
-import { Dropzone } from "@/components/Dropzone";
-import { FileCard, FileItem } from "@/components/FileCard";
-import { QrModal, getCachedQrSession, setCachedQrSession } from "@/components/QrModal";
-import { DocumentViewerModal } from "@/components/DocumentViewerModal";
-import { DeleteFileModal } from "@/components/DeleteFileModal";
-import { AddLinkModal } from "@/components/AddLinkModal";
 import {
   Plus,
   QrCode,
-  RefreshCw,
-  Files,
-  HardDrive,
-  Smartphone,
-  AlertCircle,
-  ArrowUpRight,
+  Link2,
   Search,
+  X,
   LayoutGrid,
   List,
-  CheckSquare,
-  Square,
-  Trash2,
   Download,
-  Printer,
+  Trash2,
   UploadCloud,
-  X,
-  Clock,
-  FileText,
-  Check,
-  Link2,
+  Smartphone,
+  FileUp,
 } from "lucide-react";
-import { formatBytes } from "@/lib/utils";
+import { Navbar, PrivacyNote } from "@/components/Navbar";
+import { Button, IconButton } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
+import { Dropzone, UploadQueue } from "@/components/Dropzone";
+import { FileCard, FileRow, type FileActions } from "@/components/FileCard";
+import { QrDialog, QrPanel } from "@/components/Qr";
+import { PreviewDialog } from "@/components/PreviewDialog";
+import { DeleteDialog, ReplaceDialog } from "@/components/FileDialogs";
+import { AddLinkDialog } from "@/components/AddLinkModal";
+import { useUploader } from "@/hooks/useUploader";
+import { usePreference } from "@/hooks/useClientStore";
+import { isLinkItem, isImageExt, UPLOAD_ACCEPT, type FileItem } from "@/lib/file-types";
 import { supabaseClient } from "@/lib/supabase/client";
+import { cn, formatBytes } from "@/lib/utils";
 
 interface PageProps {
   params: Promise<{ username: string }>;
 }
 
-// Global in-memory cache per username to ensure 0ms instantaneous navigation
-const filesCache: Record<string, { files: FileItem[]; timestamp: number }> = {};
-const MAX_STORAGE_BYTES = 100 * 1024 * 1024; // 100 MB
+// In-memory cache per username so returning to this page is instant.
+const filesCache: Record<string, FileItem[]> = {};
+const MAX_STORAGE_BYTES = 100 * 1024 * 1024;
 const MAX_FILE_COUNT = 20;
 
+type Filter = "all" | "docs" | "images" | "links";
+
 export default function UserDashboardPage({ params }: PageProps) {
-  const resolvedParams = use(params);
-  const username = resolvedParams.username.toLowerCase();
+  const { username: rawUsername } = use(params);
+  const username = rawUsername.toLowerCase();
+  const toast = useToast();
 
-  const cachedData = filesCache[username];
-  const [files, setFiles] = useState<FileItem[]>(() => cachedData?.files || []);
-  const [loading, setLoading] = useState(() => !cachedData);
-  const [selectedFile, setSelectedFile] = useState<FileItem | null>(null);
-  const [fileToDelete, setFileToDelete] = useState<FileItem | null>(null);
-  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
-  const [isAddLinkModalOpen, setIsAddLinkModalOpen] = useState(false);
+  const [files, setFiles] = useState<FileItem[]>(() => filesCache[username] ?? []);
+  const [loading, setLoading] = useState(() => !filesCache[username]);
+  const [preview, setPreview] = useState<{ file: FileItem; autoPrint: boolean } | null>(null);
+  const [deleteTargets, setDeleteTargets] = useState<FileItem[]>([]);
+  const [replaceTarget, setReplaceTarget] = useState<FileItem | null>(null);
+  const [qrOpen, setQrOpen] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
   const [pastedUrl, setPastedUrl] = useState("");
-  const [showAddFile, setShowAddFile] = useState(false);
 
-  // Desktop empty state QR token
-  const initialQr = getCachedQrSession();
-  const [desktopQrDataUrl, setDesktopQrDataUrl] = useState<string | null>(initialQr?.qrDataUrl || null);
-  const [desktopQrLoading, setDesktopQrLoading] = useState(false);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [view, changeView] = usePreference<"list" | "grid">("wert-view", "list");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [dragging, setDragging] = useState(false);
 
-  // Fase 2: Toolbar, Search, Filter, Multi-select, and Drag states
-  const [searchQuery, setSearchQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<"all" | "pdf" | "doc" | "image" | "link" | "urgent">("all");
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [isGlobalDragging, setIsGlobalDragging] = useState(false);
-  const [pendingUploadFiles, setPendingUploadFiles] = useState<File[]>([]);
-  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const pickerRef = useRef<HTMLInputElement>(null);
+  const knownIds = useRef<Set<string> | null>(filesCache[username] ? new Set(filesCache[username].map((f) => f.id)) : null);
+  const lastOwnUpload = useRef(0);
 
-  const loadFiles = useCallback(async (silent = false) => {
-    // Only show full loading if we have zero cached files
-    if (!silent && !filesCache[username]) {
-      setLoading(true);
-    }
+  const commit = useCallback(
+    (next: FileItem[] | ((prev: FileItem[]) => FileItem[])) => {
+      setFiles((prev) => {
+        const value = typeof next === "function" ? next(prev) : next;
+        filesCache[username] = value;
+        return value;
+      });
+    },
+    [username]
+  );
+
+  const loadFiles = useCallback(async () => {
     try {
       const res = await fetch("/api/files");
-      if (res.ok) {
-        const data = await res.json();
-        const freshFiles = data.files || [];
-        filesCache[username] = { files: freshFiles, timestamp: Date.now() };
-        setFiles(freshFiles);
+      if (res.status === 401) {
+        // No session (typed URL or idle timeout): reopen via the homepage, which asks for the PIN if needed.
+        window.location.replace(`/?buka=${encodeURIComponent(username)}`);
+        return;
       }
-    } catch (err) {
-      console.error("Gagal memuat file:", err);
+      if (!res.ok) return;
+      const data = await res.json();
+      const fresh: FileItem[] = data.files || [];
+
+      // Announce files that arrived from elsewhere (e.g. the phone via QR)
+      if (knownIds.current && Date.now() - lastOwnUpload.current > 8000) {
+        const arrived = fresh.filter((f) => !knownIds.current!.has(f.id));
+        if (arrived.length === 1) toast.success("Item baru masuk", { description: arrived[0].display_name });
+        else if (arrived.length > 1) toast.success(`${arrived.length} item baru masuk`);
+      }
+      knownIds.current = new Set(fresh.map((f) => f.id));
+      commit(fresh);
+    } catch {
+      // Keep showing cached data while offline.
     } finally {
       setLoading(false);
     }
-  }, [username]);
+  }, [commit, toast, username]);
 
-  const loadDesktopQr = useCallback(async (forceRefresh = false) => {
-    const valid = getCachedQrSession();
-    if (!forceRefresh && valid) {
-      setDesktopQrDataUrl(valid.qrDataUrl);
-      return;
-    }
+  const uploader = useUploader({
+    onUploaded: () => {
+      lastOwnUpload.current = Date.now();
+      void loadFiles();
+    },
+  });
+  const addFiles = uploader.add;
 
-    setDesktopQrLoading(true);
-    try {
-      const res = await fetch("/api/upload-sessions", { method: "POST" });
-      if (res.ok) {
-        const data = await res.json();
-        setCachedQrSession({
-          qrDataUrl: data.qrDataUrl,
-          targetUrl: data.url,
-          expiresAt: new Date(data.expiresAt),
-        });
-        setDesktopQrDataUrl(data.qrDataUrl);
-      }
-    } catch (err) {
-      console.error("Gagal memuat QR desktop:", err);
-    } finally {
-      setDesktopQrLoading(false);
-    }
-  }, []);
-
+  // Initial load, realtime sync, and refresh when the tab becomes visible again
   useEffect(() => {
-    // Initial fetch (silent background revalidation if cached)
-    loadFiles(Boolean(filesCache[username]));
-    loadDesktopQr(false);
-
-    // 1. Supabase Realtime subscription (Instant sync on upload/update)
+    // Deferred so state updates happen after the fetch, not during the effect.
+    void Promise.resolve().then(loadFiles);
+    try {
+      sessionStorage.setItem("wert-active-user", username);
+    } catch {
+      /* ignore */
+    }
     const channel = supabaseClient
-      .channel("public:files")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "files" },
-        () => {
-          loadFiles(true); // Silent revalidation without spinner
-        }
-      )
+      .channel(`files-${username}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "files" }, () => void loadFiles())
       .subscribe();
-
-    // 2. Revalidate when tab becomes visible
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        loadFiles(true);
-      }
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
+    const onVisible = () => document.visibilityState === "visible" && void loadFiles();
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       supabaseClient.removeChannel(channel);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [loadFiles, loadDesktopQr, username]);
+  }, [loadFiles, username]);
 
-  // File Deletion via Custom Confirmation Modal
-  const handleRequestDelete = (file: FileItem) => {
-    setFileToDelete(file);
-  };
-
-  const handleConfirmDelete = async (id: string) => {
-    const previous = files;
-    const nextFiles = files.filter((f) => f.id !== id);
-
-    // 0ms instant UI update
-    setFiles(nextFiles);
-    if (filesCache[username]) {
-      filesCache[username].files = nextFiles;
-    }
-    setFileToDelete(null);
-
-    try {
-      const res = await fetch(`/api/files/${id}`, { method: "DELETE" });
-      if (!res.ok) {
-        setFiles(previous);
-        if (filesCache[username]) filesCache[username].files = previous;
-        alert("Gagal menghapus file di server.");
-      }
-    } catch (err) {
-      console.error("Gagal menghapus file:", err);
-      setFiles(previous);
-      if (filesCache[username]) filesCache[username].files = previous;
-    }
-  };
-
-  const handleOptimisticUpdate = (id: string, partial: Partial<FileItem>) => {
-    setFiles((prev) => {
-      const next = prev.map((f) => (f.id === id ? { ...f, ...partial } : f));
-      if (filesCache[username]) filesCache[username].files = next;
-      return next;
-    });
-  };
-
-  // Category counts
-  const counts = {
-    all: files.length,
-    pdf: files.filter((f) => (f.ext || "").toLowerCase() === "pdf").length,
-    doc: files.filter((f) => ["docx", "doc"].includes((f.ext || "").toLowerCase())).length,
-    image: files.filter((f) => ["png", "jpg", "jpeg", "webp", "gif"].includes((f.ext || "").toLowerCase())).length,
-    link: files.filter((f) => (f.ext || "").toLowerCase() === "link" || Boolean(f.url) || Boolean(f.storage_key?.startsWith("link:"))).length,
-    urgent: files.filter((f) => {
-      if (!f.expires_at) return false;
-      const rem = new Date(f.expires_at).getTime() - Date.now();
-      return rem > 0 && rem < 6 * 60 * 60 * 1000;
-    }).length,
-  };
-
-  const filteredFiles = files.filter((file) => {
-    // 1. Search Query
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      const matchName = file.display_name.toLowerCase().includes(q);
-      const matchExt = (file.ext || "").toLowerCase().includes(q);
-      if (!matchName && !matchExt) return false;
-    }
-
-    // 2. Category
-    const cleanExt = (file.ext || "").toLowerCase();
-    if (categoryFilter === "pdf") return cleanExt === "pdf";
-    if (categoryFilter === "doc") return ["docx", "doc"].includes(cleanExt);
-    if (categoryFilter === "image") return ["png", "jpg", "jpeg", "webp", "gif"].includes(cleanExt);
-    if (categoryFilter === "link") return cleanExt === "link" || Boolean(file.url) || Boolean(file.storage_key?.startsWith("link:"));
-    if (categoryFilter === "urgent") {
-      if (!file.expires_at) return false;
-      const rem = new Date(file.expires_at).getTime() - Date.now();
-      return rem > 0 && rem < 6 * 60 * 60 * 1000;
-    }
-    return true;
-  });
-
-  const handleToggleSelect = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
-
-  const handleToggleSelectAll = () => {
-    if (selectedIds.length === filteredFiles.length) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(filteredFiles.map((f) => f.id));
-    }
-  };
-
-  const handleBatchDownload = () => {
-    selectedIds.forEach((id, idx) => {
-      setTimeout(() => {
-        const link = document.createElement("a");
-        link.href = `/api/files/${id}/download`;
-        link.setAttribute("download", "");
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-      }, idx * 300);
-    });
-  };
-
-  const handleBatchPrint = () => {
-    const first = files.find((f) => f.id === selectedIds[0]);
-    if (first) {
-      setSelectedFile(first);
-    }
-  };
-
-  const handleBatchDelete = async () => {
-    if (selectedIds.length === 0) return;
-    if (!confirm(`Hapus ${selectedIds.length} file yang dipilih secara permanen?`)) return;
-
-    const previous = files;
-    const toDeleteSet = new Set(selectedIds);
-    const nextFiles = files.filter((f) => !toDeleteSet.has(f.id));
-
-    setFiles(nextFiles);
-    if (filesCache[username]) filesCache[username].files = nextFiles;
-    setSelectedIds([]);
-
-    try {
-      await Promise.all(
-        Array.from(toDeleteSet).map((id) =>
-          fetch(`/api/files/${id}`, { method: "DELETE" })
-        )
-      );
-    } catch {
-      setFiles(previous);
-      if (filesCache[username]) filesCache[username].files = previous;
-      alert("Gagal menghapus beberapa file di server.");
-    }
-  };
-
+  // Keyboard shortcuts, paste-to-upload, and page-wide drag & drop
   useEffect(() => {
-    // 1. Keyboard shortcut '/' focuses search
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "/" && document.activeElement?.tagName !== "INPUT" && document.activeElement?.tagName !== "TEXTAREA") {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-      }
-      if (e.key === "Escape" && selectedIds.length > 0) {
-        setSelectedIds([]);
-      }
+    const isTyping = () => {
+      const el = document.activeElement;
+      return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement | null)?.isContentEditable;
     };
-
-    // 2. Clipboard Paste ('Ctrl + V') directly uploads screenshots or catches links
-    const handlePaste = (e: ClipboardEvent) => {
-      if (e.clipboardData && e.clipboardData.files && e.clipboardData.files.length > 0) {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "/" && !isTyping() && !document.querySelector('[aria-modal="true"]')) {
         e.preventDefault();
-        const pasted = Array.from(e.clipboardData.files);
-        setPendingUploadFiles(pasted);
-        setShowAddFile(true);
+        searchRef.current?.focus();
+      }
+      if (e.key === "Escape" && !document.querySelector('[aria-modal="true"]')) setSelected([]);
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      if (document.querySelector('[aria-modal="true"]')) return;
+      const pastedFiles = e.clipboardData?.files;
+      if (pastedFiles && pastedFiles.length > 0) {
+        e.preventDefault();
+        addFiles(pastedFiles);
         return;
       }
-
-      // Check if clipboard text is a URL
-      if (document.activeElement?.tagName !== "INPUT" && document.activeElement?.tagName !== "TEXTAREA") {
-        const text = e.clipboardData?.getData("text")?.trim();
-        if (text && /^https?:\/\//i.test(text)) {
-          e.preventDefault();
-          setPastedUrl(text);
-          setIsAddLinkModalOpen(true);
-        }
+      if (isTyping()) return;
+      const text = e.clipboardData?.getData("text")?.trim();
+      if (text && /^https?:\/\/\S+$/i.test(text)) {
+        e.preventDefault();
+        setPastedUrl(text);
+        setLinkOpen(true);
       }
     };
-
-    // 3. Global Drag Enter
-    const handleDragEnter = (e: DragEvent) => {
-      if (e.dataTransfer?.types?.includes("Files")) {
-        setIsGlobalDragging(true);
-      }
+    const onDragEnter = (e: DragEvent) => {
+      if (e.dataTransfer?.types?.includes("Files") && !document.querySelector('[aria-modal="true"]')) setDragging(true);
     };
-
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("paste", handlePaste);
-    window.addEventListener("dragenter", handleDragEnter);
-
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("paste", onPaste);
+    window.addEventListener("dragenter", onDragEnter);
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("paste", handlePaste);
-      window.removeEventListener("dragenter", handleDragEnter);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("paste", onPaste);
+      window.removeEventListener("dragenter", onDragEnter);
     };
-  }, [selectedIds.length]);
+  }, [addFiles]);
 
-  const handleGlobalDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsGlobalDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      const dropped = Array.from(e.dataTransfer.files);
-      setPendingUploadFiles(dropped);
-      setShowAddFile(true);
+  /* ---------------- derived ---------------- */
+  const counts = useMemo(() => {
+    let links = 0;
+    let images = 0;
+    for (const f of files) {
+      if (isLinkItem(f)) links++;
+      else if (isImageExt(f.ext)) images++;
+    }
+    return { all: files.length, links, images, docs: files.length - links - images };
+  }, [files]);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return files.filter((f) => {
+      if (q && !f.display_name.toLowerCase().includes(q) && !(f.ext || "").toLowerCase().includes(q)) return false;
+      if (filter === "links") return isLinkItem(f);
+      if (filter === "images") return !isLinkItem(f) && isImageExt(f.ext);
+      if (filter === "docs") return !isLinkItem(f) && !isImageExt(f.ext);
+      return true;
+    });
+  }, [files, query, filter]);
+
+  const totalSize = files.reduce((sum, f) => sum + (isLinkItem(f) ? 0 : f.size_bytes || 0), 0);
+  const storagePct = Math.min(100, (totalSize / MAX_STORAGE_BYTES) * 100);
+  const fileCount = files.filter((f) => !isLinkItem(f)).length;
+
+  /* ---------------- actions ---------------- */
+  const actions: FileActions = {
+    onPreview: (file) => setPreview({ file, autoPrint: false }),
+    onPrint: (file) => setPreview({ file, autoPrint: true }),
+    onDelete: (file) => setDeleteTargets([file]),
+    onReplace: (file) => setReplaceTarget(file),
+    onRefresh: () => void loadFiles(),
+    onOptimisticUpdate: (id, partial) => commit((prev) => prev.map((f) => (f.id === id ? { ...f, ...partial } : f))),
+  };
+
+  const confirmDelete = async () => {
+    const ids = new Set(deleteTargets.map((f) => f.id));
+    const previous = files;
+    commit((prev) => prev.filter((f) => !ids.has(f.id)));
+    setSelected((prev) => prev.filter((id) => !ids.has(id)));
+    setDeleteTargets([]);
+    const results = await Promise.allSettled(
+      Array.from(ids).map((id) => fetch(`/api/files/${id}`, { method: "DELETE" }).then((r) => (r.ok ? r : Promise.reject())))
+    );
+    const failed = results.filter((r) => r.status === "rejected").length;
+    if (failed > 0) {
+      commit(previous);
+      toast.error(failed === ids.size ? "Gagal menghapus" : `${failed} item gagal dihapus`, {
+        description: "Periksa koneksi lalu coba lagi.",
+      });
+      void loadFiles();
+    } else {
+      toast.success(ids.size === 1 ? "Item dihapus" : `${ids.size} item dihapus`);
     }
   };
 
-  const totalSize = files.reduce((acc, f) => acc + (f.size_bytes || 0), 0);
-  const storagePercent = Math.min(100, Math.max(1, (totalSize / MAX_STORAGE_BYTES) * 100));
-  const isStorageWarning = storagePercent >= 80;
-  const isStorageCritical = storagePercent >= 95;
+  const downloadSelected = () => {
+    const targets = files.filter((f) => selected.includes(f.id) && !isLinkItem(f));
+    targets.forEach((f, i) => {
+      window.setTimeout(() => {
+        const a = document.createElement("a");
+        a.href = `/api/files/${f.id}/download`;
+        a.setAttribute("download", "");
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }, i * 400);
+    });
+  };
+
+  const toggleSelect = (id: string) =>
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  const isEmpty = !loading && files.length === 0;
+  const showToolbar = files.length > 3 || counts.links > 0;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4FBF7] text-[#10241B] overflow-x-hidden selection:bg-[#E3F8EC] selection:text-[#087443]">
+    <div className="flex min-h-screen flex-col">
       <Navbar username={username} />
 
-      <main className="flex-1 max-w-[1120px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
-        {loading ? (
-          /* Sleek Skeleton Loading */
-          <div className="flex flex-col gap-8 animate-pulse">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-2">
-                <div className="h-8 w-48 bg-[#D5EADF] rounded-xl" />
-                <div className="h-4 w-64 bg-[#D5EADF]/60 rounded-lg" />
-              </div>
-              <div className="h-12 w-36 bg-[#D5EADF] rounded-2xl" />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="h-64 bg-white border border-[#D5EADF] rounded-[20px] p-4 flex flex-col justify-between">
-                  <div className="h-28 bg-[#D5EADF]/50 rounded-xl" />
-                  <div className="space-y-2">
-                    <div className="h-4 w-3/4 bg-[#D5EADF] rounded" />
-                    <div className="h-3 w-1/3 bg-[#D5EADF]/60 rounded" />
-                  </div>
-                  <div className="h-10 bg-[#D5EADF]/40 rounded-xl" />
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : files.length === 0 ? (
-          /* EMPTY STATE (from design.md section 5.2) */
-          <div className="flex flex-col gap-8 animate-in fade-in duration-150">
-            {/* Header info */}
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 text-left">
-              <div>
-                <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-[#10241B] tracking-tight">
-                  File tugasmu
-                </h1>
-                <p className="text-sm text-[#587063] mt-1">
-                  <span className="hidden lg:inline">Belum ada file. Tarik file ke sini, atau scan QR dari HP.</span>
-                  <span className="lg:hidden">Belum ada file. Ketuk &apos;Tambah file&apos; untuk mulai mengunggah.</span>
-                </p>
-              </div>
+      <input
+        ref={pickerRef}
+        type="file"
+        multiple
+        accept={UPLOAD_ACCEPT}
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        onChange={(e) => {
+          if (e.target.files) uploader.add(e.target.files);
+          e.target.value = "";
+        }}
+      />
 
-              <div className="flex items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={() => setIsQrModalOpen(true)}
-                  className="hidden lg:flex px-3.5 sm:px-4 py-2.5 rounded-[14px] bg-white border border-[#D5EADF] text-[#10241B] font-semibold text-xs sm:text-sm hover:bg-[#E3F8EC] transition items-center gap-2 shadow-sm cursor-pointer"
+      <main className="mx-auto w-full max-w-[1120px] flex-1 px-4 pb-28 pt-6 sm:px-6 sm:pt-10">
+        {/* Header */}
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="font-display text-[2rem] font-bold leading-tight tracking-[-0.03em] sm:text-[2.5rem]">File tugasmu</h1>
+            {loading ? (
+              <div className="mt-2 h-4 w-52 animate-pulse rounded bg-surface-sunken" />
+            ) : isEmpty ? (
+              <p className="mt-1.5 text-muted-foreground">Belum ada file. Tambahkan file pertamamu di bawah.</p>
+            ) : (
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
+                <span className="tabular">
+                  {files.length} item · {formatBytes(totalSize)} dari 100 MB
+                  {fileCount >= MAX_FILE_COUNT - 5 && ` · ${fileCount}/${MAX_FILE_COUNT} file`}
+                </span>
+                <div
+                  role="meter"
+                  aria-label="Ruang penyimpanan terpakai"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(storagePct)}
+                  className="h-1.5 w-28 overflow-hidden rounded-full bg-surface-sunken"
                 >
-                  <QrCode className="w-4 h-4 text-[#087443]" />
-                  <span>Upload dari HP</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsAddLinkModalOpen(true)}
-                  className="px-3.5 sm:px-4 py-2.5 rounded-[14px] bg-white border border-[#D5EADF] text-[#087443] hover:text-[#065b34] font-semibold text-xs sm:text-sm hover:bg-[#E3F8EC] transition flex items-center gap-1.5 shadow-sm cursor-pointer"
-                  title="Tambah link Google Drive, Canva, Docs, dll."
-                >
-                  <Link2 className="w-4 h-4 text-[#087443]" />
-                  <span>Tambah link</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowAddFile(true)}
-                  className="flex-1 sm:flex-initial px-4 sm:px-5 py-2.5 rounded-[14px] bg-[#087443] text-white font-display font-bold text-xs sm:text-sm border-2 border-[#10241B] shadow-sticker hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Tambah file</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Desktop side-by-side (Dropzone + QR) */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              <div className="lg:col-span-7 flex flex-col">
-                <Dropzone onUploadSuccess={() => loadFiles(true)} />
-              </div>
-
-              {/* QR Card (Desktop view) */}
-              <div className="hidden lg:flex lg:col-span-5 flex-col justify-between p-6 rounded-[24px] bg-white border border-[#D5EADF] shadow-soft text-center">
-                <div className="flex flex-col items-center">
-                  <div className="w-12 h-12 rounded-2xl bg-[#E3F8EC] text-[#087443] flex items-center justify-center mb-2 shadow-sm border border-[#D5EADF]">
-                    <Smartphone className="w-6 h-6" />
-                  </div>
-                  <h3 className="font-display font-bold text-[#10241B] text-lg">Upload dari Smartphone</h3>
-                  <p className="text-xs text-[#587063] mt-1 max-w-xs">
-                    Buka kamera HP Anda, scan QR ini untuk upload langsung tanpa perlu login.
-                  </p>
-
-                  <div className="relative w-52 h-52 border-2 border-[#10241B] rounded-2xl p-2 bg-white flex items-center justify-center shadow-sticker my-5 overflow-hidden">
-                    {desktopQrLoading && !desktopQrDataUrl ? (
-                      <div className="w-full h-full bg-[#F4FBF7] rounded-xl animate-pulse flex flex-col items-center justify-center gap-2 text-[#587063]">
-                        <RefreshCw className="w-6 h-6 animate-spin text-[#087443]" />
-                        <span className="text-xs">Membuat QR...</span>
-                      </div>
-                    ) : desktopQrDataUrl ? (
-                      <img
-                        src={desktopQrDataUrl}
-                        alt="QR Code upload HP"
-                        className="w-full h-full object-contain rounded-xl"
-                      />
-                    ) : (
-                      <span className="text-xs text-[#587063]">Gagal memuat QR</span>
+                  <div
+                    className={cn(
+                      "h-full rounded-full",
+                      storagePct >= 95 ? "bg-danger" : storagePct >= 80 ? "bg-warning-solid" : "bg-primary"
                     )}
-                  </div>
+                    style={{ width: `${Math.max(2, storagePct)}%` }}
+                  />
                 </div>
-
-                <div className="flex items-center justify-between text-xs text-[#587063] pt-3 border-t border-[#D5EADF]">
-                  <span>Otomatis tampil di layar ini</span>
-                  <button
-                    type="button"
-                    onClick={() => loadDesktopQr(true)}
-                    className="inline-flex items-center gap-1 font-bold text-[#087443] hover:underline transition cursor-pointer"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Perbarui QR</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        ) : (
-          /* LIST OF FILES (from design.md section 5.2) */
-          <div className="flex flex-col gap-6 sm:gap-8 animate-in fade-in duration-100">
-            {/* Header: Title, Storage Progress Meter, & Action Buttons */}
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 text-left">
-              <div>
-                <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-[#10241B] tracking-tight">
-                  File tugasmu
-                </h1>
-                {/* Meta Summary + Progress Meter */}
-                <div className="flex flex-col gap-2 mt-2">
-                  <div className="flex items-center gap-2 text-sm text-[#587063]">
-                    <span className="font-semibold text-[#10241B]">{files.length} file</span>
-                    <span>·</span>
-                    <span>{formatBytes(totalSize)} dari 100 MB</span>
-                    {isStorageWarning && (
-                      <Link
-                        href={`/${username}/settings`}
-                        className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 bg-[#FFF4B8] px-2 py-0.5 rounded-full border border-[#FFE45C] ml-2 hover:underline"
-                      >
-                        <AlertCircle className="w-3 h-3" />
-                        <span>Atur penyimpanan</span>
-                      </Link>
-                    )}
-                  </div>
-                  {/* Thin Progress Meter (height 6px, radius 999) */}
-                  <div className="w-48 sm:w-64 h-1.5 rounded-full bg-[#D5EADF] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        isStorageCritical ? "bg-[#D92D3A]" : isStorageWarning ? "bg-[#FFE45C]" : "bg-[#19C37D]"
-                      }`}
-                      style={{ width: `${storagePercent}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Buttons: Tambah File & Link (Sticker Style) */}
-              <div className="flex items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={() => setIsQrModalOpen(true)}
-                  className="hidden lg:flex px-3.5 sm:px-4 py-3 rounded-[16px] bg-white border border-[#D5EADF] text-[#10241B] font-semibold text-xs sm:text-sm hover:bg-[#E3F8EC] transition items-center gap-2 shadow-sm cursor-pointer"
-                >
-                  <QrCode className="w-4 h-4 text-[#087443]" />
-                  <span>Upload dari HP</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsAddLinkModalOpen(true)}
-                  className="px-3.5 sm:px-4 py-3 rounded-[16px] bg-white border border-[#D5EADF] text-[#087443] hover:text-[#065b34] font-semibold text-xs sm:text-sm hover:bg-[#E3F8EC] transition flex items-center gap-1.5 shadow-sm cursor-pointer"
-                  title="Tambah link Google Drive, Canva, Docs, dll."
-                >
-                  <Link2 className="w-4 h-4 text-[#087443]" />
-                  <span>Tambah link</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowAddFile(!showAddFile)}
-                  className="flex-1 sm:flex-initial px-4 sm:px-5 py-3 rounded-[16px] bg-[#087443] text-white font-display font-bold text-xs sm:text-sm border-2 border-[#10241B] shadow-sticker hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Tambah file</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Collapsible Dropzone */}
-            {showAddFile && (
-              <div className="p-4 sm:p-6 rounded-[24px] bg-white border border-[#D5EADF] shadow-soft animate-in fade-in">
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="font-display font-bold text-base text-[#10241B]">Upload Dokumen Baru</h3>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowAddFile(false);
-                      setPendingUploadFiles([]);
-                    }}
-                    className="p-1 rounded-lg text-[#587063] hover:text-[#10241B] hover:bg-[#E3F8EC] transition cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <Dropzone
-                  initialFiles={pendingUploadFiles}
-                  onUploadSuccess={() => {
-                    loadFiles(true);
-                    setShowAddFile(false);
-                    setPendingUploadFiles([]);
-                  }}
-                />
+                {storagePct >= 80 && (
+                  <span className="font-medium text-warning-text">Hampir penuh — hapus file yang sudah dicetak.</span>
+                )}
               </div>
             )}
+          </div>
 
-            {/* FASE 2: INTERACTIVE FILTER & SEARCH TOOLBAR */}
-            <div className="flex flex-col gap-3.5 bg-white p-3.5 sm:p-4 rounded-[22px] border border-[#D5EADF] shadow-xs">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                {/* 1. Category Filter Chips */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 scrollbar-none text-xs">
-                  {[
-                    { id: "all", label: "Semua", count: counts.all },
-                    { id: "pdf", label: "PDF", count: counts.pdf },
-                    { id: "doc", label: "Word", count: counts.doc },
-                    { id: "image", label: "Foto", count: counts.image },
-                    { id: "link", label: "Tautan", count: counts.link },
-                    { id: "urgent", label: "Mendesak", count: counts.urgent },
-                  ].map((chip) => {
-                    const isActive = categoryFilter === chip.id;
-                    const isUrgentChip = chip.id === "urgent" && chip.count > 0;
-                    return (
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => setQrOpen(true)}
+              icon={<QrCode />}
+              className={cn("max-lg:hidden", isEmpty && "hidden")}
+            >
+              Dari HP
+            </Button>
+            <Button variant="secondary" onClick={() => setLinkOpen(true)} icon={<Link2 />} className="max-sm:flex-1">
+              Simpan tautan
+            </Button>
+            {!isEmpty && (
+              <Button
+                variant="primary"
+                onClick={() => pickerRef.current?.click()}
+                icon={<Plus />}
+                className="max-sm:hidden"
+              >
+                Tambah file
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <UploadQueue
+          items={uploader.items}
+          onCancel={uploader.cancel}
+          onRetry={uploader.retry}
+          onClear={uploader.clearFinished}
+          className="mt-6"
+        />
+
+        {/* Body */}
+        {loading ? (
+          <ul className="mt-8 divide-y divide-border rounded-xl border border-border bg-surface" aria-busy aria-label="Memuat file">
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="flex items-center gap-3 p-3 sm:p-4">
+                <span className="size-11 animate-pulse rounded-lg bg-surface-sunken" />
+                <span className="flex-1 space-y-2">
+                  <span className="block h-4 w-2/3 animate-pulse rounded bg-surface-sunken" />
+                  <span className="block h-3 w-1/3 animate-pulse rounded bg-surface-sunken" />
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : isEmpty ? (
+          <div className="mt-8 grid gap-5 lg:grid-cols-[1.35fr_1fr]">
+            <Dropzone onFiles={uploader.add} className="lg:min-h-[420px]" />
+            <section
+              aria-labelledby="qr-heading"
+              className="flex flex-col items-center rounded-2xl border border-border bg-surface p-6 text-center max-lg:hidden"
+            >
+              <span className="grid size-10 place-items-center rounded-xl bg-brand-subtle text-brand-subtle-foreground">
+                <Smartphone className="size-5" aria-hidden />
+              </span>
+              <h2 id="qr-heading" className="mt-3 font-display text-xl font-bold tracking-[-0.01em]">
+                Atau kirim dari HP
+              </h2>
+              <p className="mt-1 max-w-[18rem] text-sm text-muted-foreground">
+                Scan dengan kamera HP, pilih file, dan file langsung muncul di layar ini.
+              </p>
+              <QrPanel compact className="mt-5" />
+            </section>
+          </div>
+        ) : (
+          <>
+            {showToolbar && (
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div role="group" aria-label="Saring item" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 scrollbar-none sm:mx-0 sm:px-0">
+                  {(
+                    [
+                      { id: "all", label: "Semua", n: counts.all },
+                      { id: "docs", label: "Dokumen", n: counts.docs },
+                      { id: "images", label: "Foto", n: counts.images },
+                      { id: "links", label: "Tautan", n: counts.links },
+                    ] as { id: Filter; label: string; n: number }[]
+                  )
+                    .filter((c) => c.id === "all" || c.n > 0)
+                    .map((c) => (
                       <button
-                        key={chip.id}
+                        key={c.id}
                         type="button"
-                        onClick={() => setCategoryFilter(chip.id as any)}
-                        className={`px-3 py-1.5 rounded-full font-semibold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
-                          isActive
-                            ? "bg-[#087443] text-white shadow-xs"
-                            : isUrgentChip
-                            ? "bg-[#FFEAEC] text-[#D92D3A] border border-[#D92D3A]/30 hover:bg-[#FFEAEC]/80"
-                            : "bg-[#F4FBF7] text-[#587063] hover:text-[#10241B] hover:bg-[#E3F8EC] border border-[#D5EADF]"
-                        }`}
+                        aria-pressed={filter === c.id}
+                        onClick={() => setFilter(c.id)}
+                        className={cn(
+                          "pressable inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium",
+                          filter === c.id
+                            ? "border-foreground bg-foreground text-background"
+                            : "border-border bg-surface text-muted-foreground hover:text-foreground hover:border-border-strong/50"
+                        )}
                       >
-                        <span>{chip.label}</span>
-                        <span
-                          className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                            isActive
-                              ? "bg-white/25 text-white"
-                              : isUrgentChip
-                              ? "bg-[#D92D3A] text-white"
-                              : "bg-[#D5EADF] text-[#10241B]"
-                          }`}
-                        >
-                          {chip.count}
+                        {c.label}
+                        <span className={cn("text-xs tabular", filter === c.id ? "text-background/70" : "text-subtle-foreground")}>
+                          {c.n}
                         </span>
                       </button>
-                    );
-                  })}
+                    ))}
                 </div>
-
-                {/* 2. Search & View Mode Controls */}
                 <div className="flex items-center gap-2">
-                  {/* Search Bar with Shortcut hint */}
-                  <div className="relative flex-1 md:w-64">
-                    <Search className="w-4 h-4 text-[#587063] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <div className="relative flex-1 sm:w-64 sm:flex-none">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle-foreground" aria-hidden />
                     <input
-                      ref={searchInputRef}
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Cari file..."
-                      className="w-full pl-9 pr-8 py-1.5 rounded-xl bg-[#F4FBF7] border border-[#D5EADF] text-xs text-[#10241B] placeholder-[#587063] focus:outline-none focus:ring-2 focus:ring-[#19C37D]/30 focus:border-[#087443] transition"
+                      ref={searchRef}
+                      type="search"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Cari nama file"
+                      aria-label="Cari file"
+                      className="h-9 w-full rounded-lg border border-input bg-surface pl-9 pr-8 text-[16px] sm:text-sm placeholder:text-subtle-foreground focus:border-ring focus:outline-none focus:ring-[3px] focus:ring-ring/20 [&::-webkit-search-cancel-button]:hidden"
                     />
-                    {searchQuery ? (
+                    {query ? (
                       <button
                         type="button"
-                        onClick={() => setSearchQuery("")}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#587063] hover:text-[#10241B]"
+                        onClick={() => setQuery("")}
+                        aria-label="Hapus pencarian"
+                        className="absolute right-1.5 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded text-subtle-foreground hover:text-foreground"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="size-4" />
                       </button>
                     ) : (
-                      <kbd className="hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-[#587063] bg-white border border-[#D5EADF] rounded px-1.5 py-0.2 font-mono">
+                      <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border px-1.5 text-[11px] text-subtle-foreground max-sm:hidden">
                         /
                       </kbd>
                     )}
                   </div>
-
-                  {/* View Mode Toggle (Grid vs List) */}
-                  <div className="flex items-center bg-[#F4FBF7] border border-[#D5EADF] rounded-xl p-0.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode("grid")}
-                      className={`p-1.5 rounded-lg transition-all cursor-pointer ${
-                        viewMode === "grid"
-                          ? "bg-white text-[#087443] shadow-2xs font-bold"
-                          : "text-[#587063] hover:text-[#10241B]"
-                      }`}
-                      title="Tampilan Grid"
+                  <div role="group" aria-label="Tampilan" className="flex rounded-lg border border-border bg-surface p-0.5 max-sm:hidden">
+                    <IconButton
+                      label="Tampilan daftar"
+                      size="sm"
+                      aria-pressed={view === "list"}
+                      onClick={() => changeView("list")}
+                      className={cn("size-8 rounded-md", view === "list" && "bg-surface-muted text-foreground")}
                     >
-                      <LayoutGrid className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode("list")}
-                      className={`p-1.5 rounded-lg transition-all cursor-pointer ${
-                        viewMode === "list"
-                          ? "bg-white text-[#087443] shadow-2xs font-bold"
-                          : "text-[#587063] hover:text-[#10241B]"
-                      }`}
-                      title="Tampilan List"
+                      <List />
+                    </IconButton>
+                    <IconButton
+                      label="Tampilan kartu"
+                      size="sm"
+                      aria-pressed={view === "grid"}
+                      onClick={() => changeView("grid")}
+                      className={cn("size-8 rounded-md", view === "grid" && "bg-surface-muted text-foreground")}
                     >
-                      <List className="w-4 h-4" />
-                    </button>
+                      <LayoutGrid />
+                    </IconButton>
                   </div>
-
-                  {/* Select All Toggle */}
-                  <button
-                    type="button"
-                    onClick={handleToggleSelectAll}
-                    className={`px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
-                      selectedIds.length === filteredFiles.length && filteredFiles.length > 0
-                        ? "bg-[#087443] text-white border-[#087443]"
-                        : "bg-white text-[#587063] border-[#D5EADF] hover:bg-[#E3F8EC] hover:text-[#10241B]"
-                    }`}
-                  >
-                    <CheckSquare className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">
-                      {selectedIds.length === filteredFiles.length && filteredFiles.length > 0
-                        ? "Batal Semua"
-                        : "Pilih Semua"}
-                    </span>
-                  </button>
                 </div>
               </div>
-            </div>
+            )}
 
-            {/* EMPTY SEARCH / FILTER STATE */}
-            {filteredFiles.length === 0 ? (
-              <div className="bg-white rounded-[24px] border border-[#D5EADF] p-10 text-center flex flex-col items-center justify-center gap-2 animate-in fade-in">
-                <Search className="w-10 h-10 text-[#587063]/50 mb-1" />
-                <h3 className="font-display font-bold text-base text-[#10241B]">Tidak Ada File yang Cocok</h3>
-                <p className="text-xs text-[#587063] max-w-sm">
-                  Tidak ditemukan file untuk kategori ini atau pencarian &quot;{searchQuery}&quot;.
-                </p>
-                <button
-                  type="button"
+            {visible.length === 0 ? (
+              <div className="mt-6 rounded-xl border border-dashed border-border-strong/40 px-6 py-12 text-center">
+                <p className="font-semibold">Tidak ada yang cocok{query && ` dengan “${query}”`}</p>
+                <p className="mt-1 text-sm text-muted-foreground">Coba kata lain atau tampilkan semua item.</p>
+                <Button
+                  variant="secondary"
+                  className="mt-4"
                   onClick={() => {
-                    setSearchQuery("");
-                    setCategoryFilter("all");
+                    setQuery("");
+                    setFilter("all");
                   }}
-                  className="mt-3 px-4 py-2 rounded-xl bg-[#E3F8EC] text-[#087443] font-bold text-xs hover:bg-[#D5EADF] transition cursor-pointer"
                 >
-                  Reset Filter
-                </button>
+                  Tampilkan semua
+                </Button>
               </div>
-            ) : viewMode === "grid" ? (
-              /* 3-COLUMN RESPONSIVE GRID VIEW */
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {filteredFiles.map((file) => (
+            ) : view === "list" ? (
+              <ul
+                aria-label="Daftar file"
+                className={cn(
+                  "divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface shadow-xs",
+                  showToolbar ? "mt-4" : "mt-8"
+                )}
+              >
+                {visible.map((file) => (
+                  <FileRow
+                    key={file.id}
+                    file={file}
+                    selected={selected.includes(file.id)}
+                    selectionMode={selected.length > 0}
+                    onToggleSelect={toggleSelect}
+                    {...actions}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <div className={cn("grid gap-4 sm:grid-cols-2 lg:grid-cols-3", showToolbar ? "mt-4" : "mt-8")}>
+                {visible.map((file) => (
                   <FileCard
                     key={file.id}
                     file={file}
-                    onPreview={(f) => setSelectedFile(f)}
-                    onDelete={handleRequestDelete}
-                    onRefresh={() => loadFiles(true)}
-                    onOptimisticUpdate={handleOptimisticUpdate}
-                    isSelected={selectedIds.includes(file.id)}
-                    onToggleSelect={handleToggleSelect}
+                    selected={selected.includes(file.id)}
+                    selectionMode={selected.length > 0}
+                    onToggleSelect={toggleSelect}
+                    {...actions}
                   />
                 ))}
               </div>
-            ) : (
-              /* COMPACT LIST VIEW */
-              <div className="flex flex-col gap-2.5">
-                {filteredFiles.map((file) => {
-                  const isSelected = selectedIds.includes(file.id);
-                  const cleanExt = (file.ext || "").toLowerCase();
-                  return (
-                    <div
-                      key={file.id}
-                      className={`group bg-white rounded-2xl p-3.5 sm:p-4 border transition-all flex items-center justify-between gap-3 shadow-xs hover:shadow-sm ${
-                        isSelected
-                          ? "border-[#087443] ring-2 ring-[#087443]/20 bg-[#E3F8EC]/20"
-                          : "border-[#D5EADF] hover:border-[#19C37D]/60"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        {/* Row Selection Checkbox */}
-                        <button
-                          type="button"
-                          onClick={() => handleToggleSelect(file.id)}
-                          className={`w-6 h-6 rounded-md flex items-center justify-center transition-all cursor-pointer shrink-0 ${
-                            isSelected
-                              ? "bg-[#087443] text-white"
-                              : "border border-[#D5EADF] bg-white text-transparent hover:border-[#587063]"
-                          }`}
-                        >
-                          <Check className={`w-3.5 h-3.5 stroke-[3] ${isSelected ? "text-white" : "opacity-0"}`} />
-                        </button>
-
-                        {/* File Mini Thumbnail / Icon */}
-                        <div
-                          onClick={() => setSelectedFile(file)}
-                          className="w-10 h-10 rounded-xl bg-[#F4FBF7] border border-[#D5EADF] flex items-center justify-center shrink-0 cursor-pointer overflow-hidden"
-                        >
-                          {["png", "jpg", "jpeg", "webp"].includes(cleanExt) ? (
-                            <img
-                              src={`/api/files/${file.id}/preview`}
-                              alt={file.display_name}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : cleanExt === "pdf" ? (
-                            <span className="text-[10px] font-extrabold text-[#B4232E] bg-[#FFEAE7] px-1.5 py-0.5 rounded">
-                              PDF
-                            </span>
-                          ) : (
-                            <FileText className="w-5 h-5 text-[#087443]" />
-                          )}
-                        </div>
-
-                        {/* Title & Metadata */}
-                        <div className="min-w-0">
-                          <h4
-                            onClick={() => setSelectedFile(file)}
-                            className="font-display font-bold text-sm text-[#10241B] truncate max-w-[130px] sm:max-w-xs md:max-w-md hover:text-[#087443] cursor-pointer"
-                            title={file.display_name}
-                          >
-                            {file.display_name}
-                          </h4>
-                          <div className="flex items-center gap-2 text-xs text-[#587063] mt-0.5">
-                            <span className="uppercase font-semibold">{file.ext}</span>
-                            <span>•</span>
-                            <span>{formatBytes(file.size_bytes)}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Row Action Buttons */}
-                      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedFile(file)}
-                          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#087443] hover:bg-[#065b34] text-white text-xs font-bold btn-tactile cursor-pointer"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                          <span>Lihat & cetak</span>
-                        </button>
-                        <a
-                          href={`/api/files/${file.id}/download`}
-                          className="w-9 h-9 sm:w-8 sm:h-8 rounded-xl bg-[#F4FBF7] hover:bg-[#E3F8EC] border border-[#D5EADF] text-[#10241B] flex items-center justify-center transition cursor-pointer"
-                          title="Unduh"
-                        >
-                          <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => handleRequestDelete(file)}
-                          className="w-9 h-9 sm:w-8 sm:h-8 rounded-xl bg-white hover:bg-[#FFEAEC] text-[#587063] hover:text-[#D92D3A] border border-[#D5EADF] flex items-center justify-center transition cursor-pointer"
-                          title="Hapus"
-                        >
-                          <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
             )}
-          </div>
+
+            <Dropzone variant="strip" onFiles={uploader.add} className="mt-4" />
+          </>
         )}
+
+        <div className="mt-10 flex flex-col gap-3 border-t border-border pt-6 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <PrivacyNote />
+          <Link href="/alat" className="font-semibold text-brand-text underline-offset-4 hover:underline">
+            Perlu menggabung atau mengompres PDF? Buka Alat PDF
+          </Link>
+        </div>
       </main>
 
-      {/* FLOATING MULTI-SELECT BULK ACTIONS BAR */}
-      {selectedIds.length > 0 && (
-        <div className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-40 bg-[#10241B] text-white px-3.5 sm:px-5 py-2.5 sm:py-3 rounded-[24px] shadow-2xl border-2 border-white/20 flex items-center justify-between sm:justify-center gap-2.5 sm:gap-5 w-[calc(100vw-24px)] sm:w-auto max-w-[460px] animate-in slide-in-from-bottom-6 duration-200">
-          <div className="flex items-center gap-2 border-r border-white/20 pr-3 sm:pr-4">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#19C37D] animate-ping" />
-            <span className="font-display font-bold text-xs sm:text-sm whitespace-nowrap">
-              {selectedIds.length} file dipilih
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleBatchPrint}
-              className="px-3.5 py-1.5 rounded-xl bg-[#19C37D] hover:bg-[#15a86a] text-[#10241B] font-extrabold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
-              title="Cetak file antrean"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Cetak</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleBatchDownload}
-              className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
-              title="Unduh semua file yang dipilih"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Unduh</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleBatchDelete}
-              className="px-3 py-1.5 rounded-xl bg-[#D92D3A]/80 hover:bg-[#D92D3A] text-white font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
-              title="Hapus file terpilih"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Hapus</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSelectedIds([])}
-              className="p-1.5 rounded-xl hover:bg-white/20 text-white/70 hover:text-white transition ml-1"
-              title="Batal pilih"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+      {/* Mobile primary action */}
+      {!isEmpty && !loading && selected.length === 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/90 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden">
+          <Button variant="primary" size="lg" className="w-full" icon={<FileUp />} onClick={() => pickerRef.current?.click()}>
+            Tambah file
+          </Button>
         </div>
       )}
 
-      {/* FULLSCREEN DRAG & DROP OVERLAY */}
-      {isGlobalDragging && (
+      {/* Bulk actions */}
+      {selected.length > 0 && (
+        <div
+          role="region"
+          aria-label="Aksi untuk item terpilih"
+          className="fixed bottom-4 left-1/2 z-40 flex w-[calc(100%-1.5rem)] max-w-[480px] -translate-x-1/2 items-center gap-2 rounded-2xl border border-border bg-surface p-2 pl-4 shadow-lg animate-toast-in"
+        >
+          <span className="flex-1 text-sm font-semibold tabular">{selected.length} dipilih</span>
+          <Button variant="secondary" size="sm" onClick={downloadSelected} icon={<Download />}>
+            Unduh
+          </Button>
+          <Button
+            variant="danger-soft"
+            size="sm"
+            icon={<Trash2 />}
+            onClick={() => setDeleteTargets(files.filter((f) => selected.includes(f.id)))}
+          >
+            Hapus
+          </Button>
+          <IconButton label="Batal pilih" size="sm" onClick={() => setSelected([])}>
+            <X />
+          </IconButton>
+        </div>
+      )}
+
+      {/* Page-wide drop target */}
+      {dragging && (
         <div
           onDragOver={(e) => e.preventDefault()}
-          onDragLeave={() => setIsGlobalDragging(false)}
-          onDrop={handleGlobalDrop}
-          className="fixed inset-0 z-50 bg-[#E3F8EC]/90 backdrop-blur-md flex flex-col items-center justify-center p-6 border-4 border-dashed border-[#087443] animate-in fade-in"
+          onDragLeave={(e) => {
+            if (e.relatedTarget === null) setDragging(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            if (e.dataTransfer.files.length) uploader.add(e.dataTransfer.files);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/85 p-6 backdrop-blur-sm animate-fade-in"
         >
-          <div className="bg-white p-8 rounded-[32px] border-2 border-[#10241B] shadow-sticker-lg flex flex-col items-center text-center max-w-md animate-bounce">
-            <UploadCloud className="w-16 h-16 text-[#087443] mb-4" />
-            <h2 className="font-display font-extrabold text-2xl text-[#10241B]">Lepas File di Sini</h2>
-            <p className="text-sm text-[#587063] mt-2 leading-relaxed">
-              File tugasmu akan langsung ditambahkan ke antrean cetak tanpa login.
-            </p>
+          <div className="pointer-events-none flex flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-ring bg-surface px-12 py-10 text-center shadow-lg">
+            <span className="grid size-14 place-items-center rounded-2xl bg-primary text-primary-foreground">
+              <UploadCloud className="size-7" aria-hidden />
+            </span>
+            <p className="font-display text-2xl font-bold">Lepaskan untuk mengunggah</p>
+            <p className="text-sm text-muted-foreground">File langsung masuk ke halaman @{username}.</p>
           </div>
         </div>
       )}
 
-      {/* Modals */}
-      <QrModal
-        isOpen={isQrModalOpen}
-        onClose={() => setIsQrModalOpen(false)}
-        username={username}
-      />
-
-      <AddLinkModal
-        isOpen={isAddLinkModalOpen}
+      {/* Dialogs */}
+      <QrDialog open={qrOpen} onClose={() => setQrOpen(false)} username={username} />
+      <AddLinkDialog
+        open={linkOpen}
+        initialUrl={pastedUrl}
         onClose={() => {
-          setIsAddLinkModalOpen(false);
+          setLinkOpen(false);
           setPastedUrl("");
         }}
-        onSuccess={() => loadFiles(false)}
-        initialUrl={pastedUrl}
+        onSaved={() => {
+          toast.success("Tautan disimpan");
+          void loadFiles();
+        }}
       />
-
-      <DocumentViewerModal
-        file={selectedFile}
-        onClose={() => setSelectedFile(null)}
+      <PreviewDialog file={preview?.file ?? null} autoPrint={preview?.autoPrint} onClose={() => setPreview(null)} />
+      <DeleteDialog
+        files={deleteTargets}
+        open={deleteTargets.length > 0}
+        onClose={() => setDeleteTargets([])}
+        onConfirm={confirmDelete}
       />
-
-      <DeleteFileModal
-        file={fileToDelete}
-        isOpen={Boolean(fileToDelete)}
-        onClose={() => setFileToDelete(null)}
-        onConfirm={handleConfirmDelete}
+      <ReplaceDialog
+        file={replaceTarget}
+        onClose={() => setReplaceTarget(null)}
+        onDone={() => {
+          setReplaceTarget(null);
+          toast.success("File diganti dengan versi baru");
+          void loadFiles();
+        }}
       />
     </div>
   );

@@ -1,160 +1,151 @@
 "use client";
 
-import { use, useState, useEffect, FormEvent } from "react";
-import { Navbar } from "@/components/Navbar";
-import { useRouter } from "next/navigation";
-import {
-  Clock,
-  Trash2,
-  Lock,
-  Unlock,
-  AlertTriangle,
-  Check,
-  Copy,
-  ChevronLeft,
-  RefreshCw,
-  Cloud,
-  FileText,
-  HardDrive,
-  X,
-} from "lucide-react";
-import { formatBytes } from "@/lib/utils";
+import { use, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
+import { ArrowLeft, Lock, Unlock, Clock, HardDrive, Trash2, KeyRound, Copy, Check, Sun, Moon } from "lucide-react";
+import { Navbar } from "@/components/Navbar";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { PinInput } from "@/components/ui/pin-input";
+import { Switch } from "@/components/ui/switch";
+import { Field, Input, InlineAlert } from "@/components/ui/field";
+import { useToast } from "@/components/ui/toast";
+import { logoutAndLeave, setTheme, type ThemeChoice } from "@/lib/client-session";
+import { useThemeValue } from "@/hooks/useClientStore";
+import { cn, formatBytes } from "@/lib/utils";
 
 interface PageProps {
   params: Promise<{ username: string }>;
 }
 
-const settingsCache: Record<string, any> = {};
+interface SettingsData {
+  hasPin: boolean;
+  autoDeleteEnabled: boolean;
+  filesCount: number;
+  maxFiles: number;
+  totalSizeBytes: number;
+  maxSizeBytes: number;
+}
+
+const settingsCache: Record<string, SettingsData> = {};
+
+type PinMode = "idle" | "set" | "change" | "remove";
 
 export default function SettingsPage({ params }: PageProps) {
-  const resolvedParams = use(params);
-  const username = resolvedParams.username.toLowerCase();
-  const router = useRouter();
+  const { username: raw } = use(params);
+  const username = raw.toLowerCase();
+  const toast = useToast();
 
-  const cached = settingsCache[username];
-  const [data, setData] = useState<any>(() => cached || null);
-  const [loading, setLoading] = useState(() => !cached);
-  const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [data, setData] = useState<SettingsData | null>(() => settingsCache[username] ?? null);
 
-  // PIN management
-  const [pinMode, setPinMode] = useState<"idle" | "set" | "change" | "remove">("idle");
-  const [pinInput, setPinInput] = useState("");
-  const [oldPinInput, setOldPinInput] = useState("");
-  const [newPinInput, setNewPinInput] = useState("");
-  const [newRecoveryCode, setNewRecoveryCode] = useState<string | null>(null);
-  const [copiedCode, setCopiedCode] = useState(false);
+  const [pinMode, setPinMode] = useState<PinMode>("idle");
+  const [pinA, setPinA] = useState("");
+  const [pinB, setPinB] = useState("");
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [pinSaving, setPinSaving] = useState(false);
+  const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
+  const [codeSaved, setCodeSaved] = useState(false);
+  const [copied, setCopied] = useState(false);
 
-  // Danger actions
-  const [deleteAccountUsername, setDeleteAccountUsername] = useState("");
-  const [deleteAccountPin, setDeleteAccountPin] = useState("");
-  const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
+  const [confirmAutoDelete, setConfirmAutoDelete] = useState(false);
+  const [confirmWipe, setConfirmWipe] = useState(false);
+  const [wiping, setWiping] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteName, setDeleteName] = useState("");
+  const [deletePin, setDeletePin] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const loadSettings = async (silent = false) => {
-    if (!silent && !settingsCache[username]) {
-      setLoading(true);
-    }
+  const theme = useThemeValue();
+
+  const load = async () => {
     try {
       const res = await fetch("/api/settings");
+      if (res.status === 401) {
+        window.location.replace(`/?buka=${encodeURIComponent(username)}`);
+        return;
+      }
       if (res.ok) {
-        const json = await res.json();
+        const json = (await res.json()) as SettingsData;
         settingsCache[username] = json;
         setData(json);
       }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
+    } catch {
+      /* keep cached */
     }
   };
 
   useEffect(() => {
-    loadSettings(Boolean(settingsCache[username]));
+    // Deferred so state updates happen after the fetch, not during the effect.
+    void Promise.resolve().then(load);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [username]);
 
-  const handleToggleAutoDelete = async () => {
+  const update = (next: SettingsData) => {
+    settingsCache[username] = next;
+    setData(next);
+  };
+
+  const setAutoDelete = async (enabled: boolean) => {
     if (!data) return;
-    const newStatus = !data.autoDeleteEnabled;
-
-    if (newStatus) {
-      if (!confirm("Nyalakan kembali hapus otomatis? Timer 24 jam seluruh file Anda akan dihitung ulang dari saat ini.")) {
-        return;
-      }
-    }
-
-    // 0ms instant optimistic UI
     const previous = data;
-    const updated = { ...data, autoDeleteEnabled: newStatus };
-    setData(updated);
-    settingsCache[username] = updated;
-
-    setSuccessMsg(
-      newStatus
-        ? "Pengaturan disimpan: Hapus otomatis 24 jam aktif."
-        : "Pengaturan disimpan: Hapus otomatis dimatikan."
-    );
-    setTimeout(() => setSuccessMsg(null), 3000);
-
+    update({ ...data, autoDeleteEnabled: enabled });
+    setConfirmAutoDelete(false);
     try {
       const res = await fetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ autoDeleteEnabled: newStatus }),
+        body: JSON.stringify({ autoDeleteEnabled: enabled }),
       });
-      if (!res.ok) {
-        setData(previous);
-        settingsCache[username] = previous;
-      }
-    } catch (err) {
-      console.error(err);
-      setData(previous);
-      settingsCache[username] = previous;
+      if (!res.ok) throw new Error();
+      toast.success(enabled ? "Hapus otomatis 24 jam dinyalakan" : "Hapus otomatis dimatikan");
+    } catch {
+      update(previous);
+      toast.error("Pengaturan tidak tersimpan", { description: "Periksa koneksi lalu coba lagi." });
     }
   };
 
-  const handlePinSubmit = async (e: FormEvent) => {
+  const openPin = (mode: PinMode) => {
+    setPinMode(mode);
+    setPinA("");
+    setPinB("");
+    setPinError(null);
+  };
+
+  const submitPin = async (e: FormEvent) => {
     e.preventDefault();
-    setError(null);
+    const body: Record<string, string> = { action: pinMode };
+    if (pinMode === "set") body.pin = pinA;
+    if (pinMode === "change") Object.assign(body, { oldPin: pinA, newPin: pinB });
+    if (pinMode === "remove") body.currentPin = pinA;
 
-    let body: any = { action: pinMode };
-    if (pinMode === "set") {
-      body.pin = pinInput;
-    } else if (pinMode === "change") {
-      body.oldPin = oldPinInput;
-      body.newPin = newPinInput;
-    } else if (pinMode === "remove") {
-      body.currentPin = pinInput;
-    }
-
+    setPinSaving(true);
+    setPinError(null);
     try {
       const res = await fetch("/api/settings/pin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Gagal memproses PIN");
-
+      if (!res.ok) throw new Error(json.error || "PIN tidak bisa disimpan.");
       if (json.recoveryCode) {
-        setNewRecoveryCode(json.recoveryCode);
+        setRecoveryCode(json.recoveryCode);
+        setCodeSaved(false);
       } else {
-        setPinMode("idle");
-        setSuccessMsg(json.message);
-        setTimeout(() => setSuccessMsg(null), 3000);
+        toast.success(json.message || "PIN diperbarui");
       }
-
-      loadSettings(true);
-    } catch (err: any) {
-      setError(err.message);
+      setPinMode("idle");
+      void load();
+    } catch (err) {
+      setPinError(err instanceof Error ? err.message : "PIN tidak bisa disimpan.");
+    } finally {
+      setPinSaving(false);
     }
   };
 
-  const handleDeleteAllFiles = async () => {
-    if (!confirm("Peringatan: Semua file Anda akan dihapus permanen dari penyimpanan. Lanjutkan?")) {
-      return;
-    }
+  const wipeFiles = async () => {
+    setWiping(true);
     try {
       const res = await fetch("/api/settings", {
         method: "PATCH",
@@ -162,481 +153,493 @@ export default function SettingsPage({ params }: PageProps) {
         body: JSON.stringify({ action: "delete_all_files" }),
       });
       const json = await res.json();
-      if (res.ok) {
-        setSuccessMsg("Semua file berhasil dihapus.");
-        loadSettings(true);
-      } else {
-        alert(json.error || "Gagal menghapus file");
-      }
+      if (!res.ok) throw new Error(json.error);
+      toast.success("Semua file dihapus");
+      setConfirmWipe(false);
+      void load();
     } catch (err) {
-      console.error(err);
+      toast.error("Gagal menghapus file", { description: err instanceof Error ? err.message : undefined });
+    } finally {
+      setWiping(false);
     }
   };
 
-  const handleDeleteAccount = async () => {
+  const deleteAccount = async () => {
+    setDeleting(true);
+    setDeleteError(null);
     try {
       const res = await fetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "delete_account",
-          pin: deleteAccountPin,
-        }),
+        body: JSON.stringify({ action: "delete_account", pin: deletePin }),
       });
-
       const json = await res.json();
-      if (!res.ok) {
-        alert(json.error || "Gagal menghapus akun");
-        return;
-      }
-
-      router.push("/");
-      router.refresh();
+      if (!res.ok) throw new Error(json.error || "Halaman tidak bisa dihapus.");
+      await logoutAndLeave();
     } catch (err) {
-      console.error(err);
+      setDeleteError(err instanceof Error ? err.message : "Halaman tidak bisa dihapus.");
+      setDeleting(false);
     }
   };
 
-  const fileCountPercent = Math.min(100, Math.round(((data?.filesCount || 0) / (data?.maxFiles || 20)) * 100));
-  const storagePercent = Math.min(100, Math.round(((data?.totalSizeBytes || 0) / (data?.maxSizeBytes || 100 * 1024 * 1024)) * 100));
+  const filePct = data ? Math.min(100, Math.round((data.filesCount / (data.maxFiles || 20)) * 100)) : 0;
+  const sizePct = data ? Math.min(100, Math.round((data.totalSizeBytes / (data.maxSizeBytes || 1)) * 100)) : 0;
+  const pinValid = pinMode === "change" ? pinA.length === 4 && pinB.length === 4 : pinA.length === 4;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4FBF7] text-[#10241B] overflow-x-hidden selection:bg-[#E3F8EC] selection:text-[#087443]">
-      <Navbar username={username} showActions={false} />
+    <div className="flex min-h-screen flex-col">
+      <Navbar username={username} />
 
-      <main className="flex-1 max-w-[720px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 text-left">
-        {/* Back Link */}
+      <main className="mx-auto w-full max-w-[720px] flex-1 px-4 pb-20 pt-6 sm:px-6 sm:pt-10">
         <Link
           href={`/${username}`}
-          prefetch={true}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#587063] hover:text-[#10241B] transition mb-4"
+          prefetch
+          className="-ml-2 inline-flex h-9 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted-foreground hover:bg-surface-muted hover:text-foreground"
         >
-          <ChevronLeft className="w-4 h-4" />
-          <span>File tugas</span>
+          <ArrowLeft className="size-4" aria-hidden />
+          File tugasmu
         </Link>
-
-        {/* Heading & Subtitle */}
-        <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-[#10241B] tracking-tight mb-1">
-          Pengaturan akun
-        </h1>
-        <p className="text-sm text-[#587063] mb-8">
-          Atur PIN, penghapusan otomatis, dan ruang penyimpanan.
+        <h1 className="mt-3 font-display text-[2rem] font-bold leading-tight tracking-[-0.03em] sm:text-[2.5rem]">Pengaturan</h1>
+        <p className="mt-1 text-muted-foreground">
+          Halaman <span className="font-semibold text-foreground">wert.web.id/{username}</span>
         </p>
 
-        {/* Toast / Alert Message */}
-        {successMsg && (
-          <div className="p-3.5 mb-6 rounded-2xl bg-[#E3F8EC] border border-[#D5EADF] text-[#087443] text-xs font-bold flex items-center gap-2 shadow-sm animate-in fade-in">
-            <Check className="w-4 h-4 shrink-0" />
-            <span>{successMsg}</span>
-          </div>
-        )}
-
-        {loading && !data ? (
-          <div className="flex flex-col gap-5 animate-pulse">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="p-6 rounded-[20px] bg-white border border-[#D5EADF] shadow-soft flex flex-col gap-4">
-                <div className="h-6 w-48 bg-[#D5EADF] rounded-lg" />
-                <div className="h-4 w-72 bg-[#D5EADF]/60 rounded-md" />
-              </div>
+        {!data ? (
+          <div className="mt-8 space-y-4" aria-busy aria-label="Memuat pengaturan">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-28 animate-pulse rounded-xl bg-surface-sunken" />
             ))}
           </div>
         ) : (
-          <div className="flex flex-col gap-6">
-            {/* 1. KEAMANAN PIN */}
-            <section className="bg-white rounded-[20px] p-6 border border-[#D5EADF] shadow-soft flex flex-col gap-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-start gap-3.5">
-                  <div className="w-12 h-12 rounded-2xl bg-[#E3F8EC] text-[#087443] flex items-center justify-center shrink-0 border border-[#D5EADF] shadow-sm">
-                    {data?.hasPin ? <Lock className="w-6 h-6" /> : <Unlock className="w-6 h-6" />}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="font-display font-bold text-lg text-[#10241B]">PIN 4 digit</h2>
-                      {data?.hasPin ? (
-                        <span className="text-xs font-bold bg-[#E3F8EC] text-[#087443] px-2.5 py-0.5 rounded-full border border-[#D5EADF]">
-                          Aktif
-                        </span>
-                      ) : (
-                        <span className="text-xs font-bold bg-[#FFF4B8] text-[#10241B] px-2.5 py-0.5 rounded-full border border-[#FFE45C]">
-                          Belum diatur
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-[#587063] mt-1 max-w-sm">
-                      {data?.hasPin
-                        ? "Hanya yang tahu PIN yang bisa membuka dan melihat file di halamanmu."
-                        : "Halamanmu saat ini dapat dibuka langsung oleh siapa pun tanpa PIN."}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Actions */}
-                <div className="flex items-center gap-2 shrink-0">
-                  {!data?.hasPin ? (
-                    <button
-                      type="button"
-                      onClick={() => setPinMode("set")}
-                      className="px-4 py-2.5 rounded-xl text-xs font-bold bg-[#087443] hover:bg-[#065b34] text-white shadow-sm transition cursor-pointer"
-                    >
-                      Buat PIN
-                    </button>
+          <div className="mt-8 flex flex-col gap-6">
+            {/* Security & privacy */}
+            <Group title="Keamanan">
+              <Row
+                icon={data.hasPin ? <Lock /> : <Unlock />}
+                iconTone={data.hasPin ? "brand" : "warning"}
+                title="PIN 4 angka"
+                status={
+                  data.hasPin ? (
+                    <Status tone="brand">Aktif</Status>
                   ) : (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setPinMode("change")}
-                        className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#F4FBF7] hover:bg-[#E3F8EC] border border-[#D5EADF] text-[#10241B] transition cursor-pointer"
-                      >
-                        Ubah PIN
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPinMode("remove")}
-                        className="px-3.5 py-2 rounded-xl text-xs font-semibold text-[#D92D3A] hover:bg-[#FFEAEC] transition cursor-pointer"
-                      >
-                        Hapus PIN
-                      </button>
+                    <Status tone="warning">Belum dipasang</Status>
+                  )
+                }
+                description={
+                  data.hasPin
+                    ? "Halaman hanya bisa dibuka dengan PIN. Setelah 5 kali salah, halaman dikunci 15 menit."
+                    : "Siapa pun yang tahu nama halamanmu bisa membukanya. Pasang PIN supaya lebih aman di fotokopian."
+                }
+                action={
+                  pinMode === "idle" &&
+                  (data.hasPin ? (
+                    <div className="flex gap-2">
+                      <Button size="sm" variant="secondary" onClick={() => openPin("change")}>
+                        Ubah
+                      </Button>
+                      <Button size="sm" variant="danger-soft" onClick={() => openPin("remove")}>
+                        Lepas
+                      </Button>
                     </div>
-                  )}
-                </div>
-              </div>
-
-              {/* PIN Forms */}
-              {pinMode !== "idle" && !newRecoveryCode && (
-                <form onSubmit={handlePinSubmit} className="mt-2 pt-4 border-t border-[#D5EADF] flex flex-col gap-3">
-                  <h3 className="font-display text-xs font-bold text-[#10241B] uppercase tracking-wider">
-                    {pinMode === "set" ? "Pasang PIN Baru" : pinMode === "change" ? "Ganti PIN" : "Hapus PIN"}
-                  </h3>
-
-                  {pinMode === "change" && (
-                    <input
-                      type="password"
-                      inputMode="numeric"
-                      maxLength={4}
-                      required
-                      placeholder="PIN Lama (4 Digit)"
-                      value={oldPinInput}
-                      onChange={(e) => setOldPinInput(e.target.value.replace(/\D/g, ""))}
-                      className="w-full sm:w-64 py-2.5 px-3 rounded-xl border border-[#D5EADF] bg-[#F4FBF7] text-sm font-display text-center tracking-widest outline-none focus:border-[#087443] text-[#10241B]"
-                    />
-                  )}
-
-                  {pinMode === "remove" ? (
-                    <input
-                      type="password"
-                      inputMode="numeric"
-                      maxLength={4}
-                      required
-                      placeholder="PIN Saat Ini (4 Digit)"
-                      value={pinInput}
-                      onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ""))}
-                      className="w-full sm:w-64 py-2.5 px-3 rounded-xl border border-[#D5EADF] bg-[#F4FBF7] text-sm font-display text-center tracking-widest outline-none focus:border-[#087443] text-[#10241B]"
-                    />
                   ) : (
-                    <input
-                      type="password"
-                      inputMode="numeric"
-                      maxLength={4}
-                      required
-                      placeholder="PIN Baru 4 Digit"
-                      value={pinMode === "change" ? newPinInput : pinInput}
-                      onChange={(e) =>
-                        pinMode === "change"
-                          ? setNewPinInput(e.target.value.replace(/\D/g, ""))
-                          : setPinInput(e.target.value.replace(/\D/g, ""))
-                      }
-                      className="w-full sm:w-64 py-2.5 px-3 rounded-xl border border-[#D5EADF] bg-[#F4FBF7] text-sm font-display text-center tracking-widest outline-none focus:border-[#087443] text-[#10241B]"
-                    />
-                  )}
-
-                  {error && <span className="text-xs text-[#D92D3A] font-medium">{error}</span>}
-
-                  <div className="flex items-center gap-2 mt-1">
-                    <button
-                      type="submit"
-                      className="px-4 py-2 rounded-xl text-xs font-bold bg-[#087443] hover:bg-[#065b34] text-white transition cursor-pointer shadow-sm"
-                    >
-                      Simpan PIN
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPinMode("idle");
-                        setError(null);
-                      }}
-                      className="px-3 py-2 rounded-xl text-xs font-medium text-[#587063] hover:text-[#10241B] transition cursor-pointer"
-                    >
-                      Batal
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {/* Recovery Code Display */}
-              {newRecoveryCode && (
-                <div className="mt-2 pt-4 border-t border-[#D5EADF] flex flex-col gap-3">
-                  <span className="text-xs font-bold text-[#10241B]">Simpan Kode Pemulihan Anda:</span>
-                  <div className="p-3.5 rounded-2xl bg-[#FFF4B8] border border-[#FFE45C] flex items-center justify-between">
-                    <span className="font-mono font-bold text-base text-[#10241B] tracking-wider">
-                      {newRecoveryCode}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText(newRecoveryCode);
-                        setCopiedCode(true);
-                        setTimeout(() => setCopiedCode(false), 2000);
-                      }}
-                      className="p-1.5 rounded-lg bg-white border border-[#D5EADF] text-[#10241B] hover:bg-[#E3F8EC] cursor-pointer"
-                      title="Salin kode"
-                    >
-                      {copiedCode ? <Check className="w-4 h-4 text-[#087443]" /> : <Copy className="w-4 h-4" />}
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNewRecoveryCode(null);
-                      setPinMode("idle");
-                    }}
-                    className="self-start px-4 py-2 rounded-xl text-xs font-bold bg-[#087443] text-white cursor-pointer"
-                  >
-                    Selesai
-                  </button>
-                </div>
-              )}
-            </section>
-
-            {/* 2. PRIVASI (HAPUS OTOMATIS) */}
-            <section className="bg-white rounded-[20px] p-6 border border-[#D5EADF] shadow-soft flex flex-col gap-4">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-start gap-3.5">
-                  <div className="w-12 h-12 rounded-2xl bg-[#FFF4B8] text-[#10241B] flex items-center justify-center shrink-0 border border-[#FFE45C] shadow-sm">
-                    <Clock className="w-6 h-6 text-[#087443]" />
-                  </div>
-                  <div>
-                    <h2 className="font-display font-bold text-lg text-[#10241B]">
-                      Hapus otomatis setelah 24 jam
-                    </h2>
-                    <p className="text-xs text-[#587063] mt-1 max-w-md">
-                      File baru akan dihapus otomatis setelah 24 jam. Bisa diubah per file saat diunggah.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Big Custom Toggle Switch (52px x 32px) from design.md */}
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={data?.autoDeleteEnabled}
-                  onClick={handleToggleAutoDelete}
-                  className={`relative w-[52px] h-[32px] rounded-full p-1 transition-colors duration-200 focus:outline-none flex items-center shrink-0 cursor-pointer ${
-                    data?.autoDeleteEnabled ? "bg-[#087443]" : "bg-[#D5EADF]"
-                  }`}
-                >
-                  <span
-                    className={`w-6 h-6 rounded-full bg-white shadow-sm transform transition-transform duration-200 flex items-center justify-center ${
-                      data?.autoDeleteEnabled ? "translate-x-5" : "translate-x-0"
-                    }`}
-                  >
-                    <span className={`w-1.5 h-1.5 rounded-full ${data?.autoDeleteEnabled ? "bg-[#087443]" : "bg-[#587063]"}`} />
-                  </span>
-                </button>
-              </div>
-
-              {/* Retention Micro Indicator */}
-              <div className="flex items-center gap-2 mt-1 px-3.5 py-2.5 rounded-xl bg-[#F4FBF7] border border-[#D5EADF] text-xs text-[#587063]">
-                <Clock className="w-4 h-4 text-[#087443] shrink-0" />
-                <span>Berkas yang tersisa saat ini mematuhi jadwal kedaluwarsa aktif.</span>
-              </div>
-            </section>
-
-            {/* 3. PENYIMPANAN & KUOTA */}
-            <section className="bg-white rounded-[20px] p-6 border border-[#D5EADF] shadow-soft flex flex-col gap-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-[#E4EEFF] text-[#1D4ED8] flex items-center justify-center shrink-0">
-                    <Cloud className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h2 className="font-display font-bold text-lg text-[#10241B]">
-                      Kapasitas & Kuota Penyimpanan
-                    </h2>
-                    <p className="text-xs text-[#587063] mt-0.5">Batas aman dokumen yang disimpan di server.</p>
-                  </div>
-                </div>
-                <span className="text-xs font-bold bg-[#E3F8EC] text-[#087443] px-3 py-1 rounded-full border border-[#D5EADF]">
-                  Optimal
-                </span>
-              </div>
-
-              <div className="flex flex-col gap-3 pt-2">
-                {/* Row 1: File Count */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 bg-[#F4FBF7] rounded-xl border border-[#D5EADF]">
-                  <div className="flex items-center gap-2 text-xs font-medium text-[#10241B]">
-                    <FileText className="w-4 h-4 text-[#587063]" />
-                    <span>Jumlah file</span>
-                  </div>
-                  <div className="flex items-center justify-between sm:justify-end gap-5">
-                    <span className="font-display font-bold text-base text-[#10241B]">
-                      {data?.filesCount || 0} <span className="text-xs text-[#587063] font-normal">dari {data?.maxFiles || 20}</span>
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <div className="w-28 sm:w-36 h-2 rounded-full bg-[#D5EADF] overflow-hidden">
-                        <div className="h-full bg-[#19C37D] rounded-full transition-all" style={{ width: `${fileCountPercent}%` }} />
-                      </div>
-                      <span className="text-xs font-semibold text-[#587063] w-8 text-right">{fileCountPercent}%</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Row 2: Storage Size */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 bg-[#F4FBF7] rounded-xl border border-[#D5EADF]">
-                  <div className="flex items-center gap-2 text-xs font-medium text-[#10241B]">
-                    <HardDrive className="w-4 h-4 text-[#587063]" />
-                    <span>Ruang terpakai</span>
-                  </div>
-                  <div className="flex items-center justify-between sm:justify-end gap-5">
-                    <span className="font-display font-bold text-base text-[#10241B]">
-                      {formatBytes(data?.totalSizeBytes || 0)} <span className="text-xs text-[#587063] font-normal">dari {formatBytes(data?.maxSizeBytes || 100 * 1024 * 1024)}</span>
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <div className="w-28 sm:w-36 h-2 rounded-full bg-[#D5EADF] overflow-hidden">
-                        <div
-                          className="h-full bg-[#19C37D] rounded-full transition-all"
-                          style={{ width: `${Math.max(2, storagePercent)}%` }}
+                    <Button size="sm" variant="primary" onClick={() => openPin("set")}>
+                      Pasang PIN
+                    </Button>
+                  ))
+                }
+              >
+                {pinMode !== "idle" && (
+                  <form onSubmit={submitPin} className="mt-4 rounded-xl border border-border bg-surface-muted p-4">
+                    <div className="flex flex-col gap-5 sm:flex-row sm:gap-8">
+                      <div className="flex flex-col gap-2">
+                        <span className="text-sm font-semibold">
+                          {pinMode === "set" ? "PIN baru" : pinMode === "change" ? "PIN lama" : "PIN saat ini"}
+                        </span>
+                        <PinInput
+                          value={pinA}
+                          onChange={(v) => {
+                            setPinA(v);
+                            setPinError(null);
+                          }}
+                          size="md"
+                          autoFocus
+                          invalid={Boolean(pinError)}
+                          aria-label={pinMode === "set" ? "PIN baru" : pinMode === "change" ? "PIN lama" : "PIN saat ini"}
                         />
                       </div>
-                      <span className="text-xs font-semibold text-[#587063] w-8 text-right">{storagePercent}%</span>
+                      {pinMode === "change" && (
+                        <div className="flex flex-col gap-2">
+                          <span className="text-sm font-semibold">PIN baru</span>
+                          <PinInput
+                            value={pinB}
+                            onChange={(v) => {
+                              setPinB(v);
+                              setPinError(null);
+                            }}
+                            size="md"
+                            aria-label="PIN baru"
+                          />
+                        </div>
+                      )}
                     </div>
+                    {pinMode === "remove" && (
+                      <p className="mt-3 text-[13px] text-muted-foreground">
+                        Tanpa PIN, halamanmu bisa dibuka siapa pun yang tahu namanya.
+                      </p>
+                    )}
+                    {pinError && <InlineAlert className="mt-4">{pinError}</InlineAlert>}
+                    <div className="mt-4 flex gap-2">
+                      <Button
+                        type="submit"
+                        size="md"
+                        variant={pinMode === "remove" ? "danger" : "primary"}
+                        loading={pinSaving}
+                        disabled={!pinValid}
+                      >
+                        {pinMode === "set" ? "Pasang PIN" : pinMode === "change" ? "Simpan PIN baru" : "Lepas PIN"}
+                      </Button>
+                      <Button size="md" variant="ghost" onClick={() => setPinMode("idle")} disabled={pinSaving}>
+                        Batal
+                      </Button>
+                    </div>
+                  </form>
+                )}
+              </Row>
+
+              <Row
+                icon={<Clock />}
+                iconTone="brand"
+                title="Hapus otomatis setelah 24 jam"
+                description="Berlaku untuk file baru. Kamu tetap bisa memperpanjang atau mematikannya per file dari menu ⋯."
+                labelId="autodelete-title"
+                action={
+                  <Switch
+                    checked={data.autoDeleteEnabled}
+                    onCheckedChange={(on) => (on ? setConfirmAutoDelete(true) : void setAutoDelete(false))}
+                    aria-labelledby="autodelete-title"
+                  />
+                }
+              />
+            </Group>
+
+            {/* Storage */}
+            <Group title="Penyimpanan">
+              <Row icon={<HardDrive />} title="Ruang terpakai" description={`${formatBytes(data.totalSizeBytes)} dari ${formatBytes(data.maxSizeBytes)}`}>
+                <Meter value={sizePct} label="Ruang terpakai" />
+              </Row>
+              <Row icon={<HardDrive />} title="Jumlah file" description={`${data.filesCount} dari ${data.maxFiles} file`}>
+                <Meter value={filePct} label="Jumlah file" />
+              </Row>
+            </Group>
+
+            {/* Appearance */}
+            <Group title="Tampilan">
+              <Row
+                icon={theme === "dark" ? <Moon /> : <Sun />}
+                title="Tema"
+                description="Disimpan di browser ini saja."
+                action={
+                  <div role="group" aria-label="Tema" className="flex rounded-lg border border-border bg-surface-muted p-0.5">
+                    {(["light", "dark"] as ThemeChoice[]).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={theme === t}
+                        onClick={() => {
+                          setTheme(t);
+                        }}
+                        className={cn(
+                          "h-8 rounded-md px-3 text-sm font-medium",
+                          theme === t ? "bg-surface text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {t === "light" ? "Terang" : "Gelap"}
+                      </button>
+                    ))}
                   </div>
-                </div>
-              </div>
-            </section>
+                }
+              />
+            </Group>
 
-            {/* 4. ZONA BAHAYA (WHITE CARD, SUBTLE RED BORDER) */}
-            <section className="bg-white rounded-[20px] p-6 border border-[#D92D3A]/30 shadow-soft flex flex-col gap-4">
-              <div className="flex items-center gap-2.5 text-[#D92D3A]">
-                <div className="w-8 h-8 rounded-lg bg-[#FFEAEC] flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-4 h-4 text-[#D92D3A]" />
-                </div>
-                <h3 className="font-display font-bold text-lg text-[#D92D3A]">
-                  Zona Bahaya
-                </h3>
-              </div>
+            {/* Danger zone */}
+            <Group title="Hapus data" tone="danger">
+              <Row
+                icon={<Trash2 />}
+                iconTone="danger"
+                title="Hapus semua file"
+                description="Semua file dan tautan di halaman ini dihapus sekaligus."
+                action={
+                  <Button size="sm" variant="secondary" className="text-danger-text" onClick={() => setConfirmWipe(true)}>
+                    Hapus semua
+                  </Button>
+                }
+              />
+              <Row
+                icon={<Trash2 />}
+                iconTone="danger"
+                title="Hapus halaman"
+                description={`Nama @${username}, semua file, dan PIN dihapus. Nama ini lalu bisa dipakai orang lain.`}
+                action={
+                  <Button size="sm" variant="danger" onClick={() => setDeleteOpen(true)}>
+                    Hapus halaman
+                  </Button>
+                }
+              />
+            </Group>
 
-              {/* Action 1: Hapus Semua File */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                <div>
-                  <h4 className="font-display font-bold text-sm text-[#10241B]">Hapus semua file</h4>
-                  <p className="text-xs text-[#587063] mt-0.5">
-                    Menghapus seluruh file tugas di halaman ini sekaligus tanpa bisa dipulihkan.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleDeleteAllFiles}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold bg-white hover:bg-[#FFEAEC] text-[#D92D3A] border border-[#D92D3A]/40 transition shrink-0 cursor-pointer"
-                >
-                  Hapus semua file
-                </button>
-              </div>
-
-              <div className="h-px bg-[#D5EADF] my-1" />
-
-              {/* Action 2: Hapus Akun Permanen */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h4 className="font-display font-bold text-sm text-[#10241B]">Hapus akun permanen</h4>
-                  <p className="text-xs text-[#587063] mt-0.5">
-                    Menghapus halaman @{username} beserta semua file dan PIN.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowDeleteAccountModal(true)}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold bg-[#D92D3A] hover:bg-red-700 text-white transition shrink-0 cursor-pointer shadow-sm"
-                >
-                  Hapus Akun
-                </button>
-              </div>
-            </section>
-
-            {/* Auto-Save Footer Note */}
-            <footer className="flex items-center justify-center gap-2 pt-2 text-[#587063] text-xs">
-              <RefreshCw className="w-3.5 h-3.5 text-[#087443]" />
-              <span>Perubahan pengaturan disimpan otomatis.</span>
-            </footer>
+            <p className="text-center text-[13px] text-subtle-foreground">Perubahan tersimpan otomatis.</p>
           </div>
         )}
       </main>
 
-      {/* Delete Account Modal */}
-      {showDeleteAccountModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#10241B]/60 backdrop-blur-sm animate-in fade-in">
-          <div className="w-full max-w-sm rounded-[28px] bg-white p-6 shadow-2xl border border-[#D5EADF] flex flex-col gap-4 text-center">
-            <div className="w-12 h-12 rounded-2xl bg-[#FFEAEC] text-[#D92D3A] flex items-center justify-center mx-auto border border-[#D92D3A]/20">
-              <Trash2 className="w-6 h-6" />
-            </div>
-            <h3 className="font-display font-bold text-lg text-[#10241B]">Konfirmasi Hapus Akun</h3>
-            <p className="text-xs text-[#587063] leading-relaxed">
-              Apakah Anda yakin ingin menghapus akun @{username}? Username akan bebas dipakai lagi oleh orang lain dan semua file Anda hilang permanen.
-            </p>
+      {/* Recovery code (shown once) */}
+      <Dialog
+        open={Boolean(recoveryCode)}
+        onClose={() => undefined}
+        dismissible={false}
+        hideClose
+        size="sm"
+        icon={
+          <span className="grid size-10 place-items-center rounded-xl bg-highlight-subtle text-highlight-foreground">
+            <KeyRound className="size-5" />
+          </span>
+        }
+        title="Simpan kode pemulihan"
+        description="Kode ini hanya tampil sekali. Pakai untuk mengganti PIN kalau kamu lupa."
+        footer={
+          <Button variant="primary" size="lg" disabled={!codeSaved} onClick={() => setRecoveryCode(null)}>
+            Selesai
+          </Button>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border-strong/60 bg-surface-muted px-4 py-3.5">
+            <code className="font-mono text-lg font-bold tracking-[0.12em]">{recoveryCode}</code>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={copied ? <Check /> : <Copy />}
+              onClick={async () => {
+                if (!recoveryCode) return;
+                try {
+                  await navigator.clipboard.writeText(recoveryCode);
+                  setCopied(true);
+                  window.setTimeout(() => setCopied(false), 2000);
+                } catch {
+                  /* ignore */
+                }
+              }}
+            >
+              {copied ? "Tersalin" : "Salin"}
+            </Button>
+          </div>
+          <label className="flex items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={codeSaved}
+              onChange={(e) => setCodeSaved(e.target.checked)}
+              className="mt-0.5 size-[18px] shrink-0 accent-[var(--primary-strong)]"
+            />
+            <span>Sudah kucatat atau kufoto di HP.</span>
+          </label>
+        </div>
+      </Dialog>
 
-            <div className="flex flex-col gap-1 text-left">
-              <label className="text-xs font-semibold text-[#10241B]">
-                Ketik username Anda (<b>{username}</b>) untuk konfirmasi:
-              </label>
-              <input
-                type="text"
-                required
-                placeholder={username}
-                value={deleteAccountUsername}
-                onChange={(e) => setDeleteAccountUsername(e.target.value.toLowerCase())}
-                className="w-full py-2.5 px-3 rounded-xl border border-[#D5EADF] text-sm font-semibold bg-[#F4FBF7] focus:border-[#087443] outline-none text-[#10241B]"
-              />
-            </div>
+      {/* Turn auto-delete back on */}
+      <Dialog
+        open={confirmAutoDelete}
+        onClose={() => setConfirmAutoDelete(false)}
+        size="sm"
+        title="Nyalakan hapus otomatis?"
+        description="File yang ada sekarang akan terhapus 24 jam dari saat ini, kecuali kamu memperpanjangnya."
+        footer={
+          <>
+            <Button variant="ghost" size="lg" onClick={() => setConfirmAutoDelete(false)}>
+              Batal
+            </Button>
+            <Button variant="primary" size="lg" onClick={() => void setAutoDelete(true)}>
+              Nyalakan
+            </Button>
+          </>
+        }
+      />
 
-            {data?.hasPin && (
-              <div className="flex flex-col gap-1 text-left">
-                <label className="text-xs font-semibold text-[#10241B]">Masukkan PIN 4 Digit</label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={4}
-                  required
-                  placeholder="••••"
-                  value={deleteAccountPin}
-                  onChange={(e) => setDeleteAccountPin(e.target.value.replace(/\D/g, ""))}
-                  className="w-full py-2.5 px-3 rounded-xl border border-[#D5EADF] text-sm tracking-widest text-center font-bold bg-[#F4FBF7] focus:border-[#087443] outline-none text-[#10241B]"
-                />
-              </div>
+      {/* Wipe files */}
+      <Dialog
+        open={confirmWipe}
+        onClose={() => setConfirmWipe(false)}
+        role="alertdialog"
+        size="sm"
+        dismissible={!wiping}
+        title="Hapus semua file?"
+        description={`${data?.filesCount ?? 0} item akan dihapus dan tidak bisa dikembalikan. Halaman dan PIN-mu tetap ada.`}
+        footer={
+          <>
+            <Button variant="ghost" size="lg" onClick={() => setConfirmWipe(false)} disabled={wiping}>
+              Batal
+            </Button>
+            <Button variant="danger" size="lg" loading={wiping} onClick={wipeFiles} icon={<Trash2 />}>
+              Hapus semua
+            </Button>
+          </>
+        }
+      />
+
+      {/* Delete page */}
+      <Dialog
+        open={deleteOpen}
+        onClose={() => {
+          setDeleteOpen(false);
+          setDeleteName("");
+          setDeletePin("");
+          setDeleteError(null);
+        }}
+        role="alertdialog"
+        size="sm"
+        dismissible={!deleting}
+        title={`Hapus halaman @${username}?`}
+        description="Semua file, PIN, dan nama halaman dihapus permanen. Tindakan ini tidak bisa dibatalkan."
+        footer={
+          <>
+            <Button variant="ghost" size="lg" onClick={() => setDeleteOpen(false)} disabled={deleting}>
+              Batal
+            </Button>
+            <Button
+              variant="danger"
+              size="lg"
+              loading={deleting}
+              disabled={deleteName !== username || (data?.hasPin && deletePin.length !== 4)}
+              onClick={deleteAccount}
+            >
+              Hapus halaman
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <Field label={<>Ketik <span className="font-mono">{username}</span> untuk memastikan</>} htmlFor="confirm-name">
+            <Input
+              id="confirm-name"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={deleteName}
+              onChange={(e) => setDeleteName(e.target.value.toLowerCase())}
+              data-autofocus
+            />
+          </Field>
+          {data?.hasPin && (
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-semibold">PIN</span>
+              <PinInput value={deletePin} onChange={setDeletePin} size="md" aria-label="PIN" />
+            </div>
+          )}
+          {deleteError && <InlineAlert>{deleteError}</InlineAlert>}
+        </div>
+      </Dialog>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function Group({ title, tone, children }: { title: string; tone?: "danger"; children: ReactNode }) {
+  return (
+    <section aria-label={title}>
+      <h2 className={cn("mb-2 px-1 text-sm font-semibold", tone === "danger" ? "text-danger-text" : "text-muted-foreground")}>
+        {title}
+      </h2>
+      <div
+        className={cn(
+          "divide-y divide-border overflow-hidden rounded-xl border bg-surface shadow-xs",
+          tone === "danger" ? "border-danger/30" : "border-border"
+        )}
+      >
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function Row({
+  icon,
+  iconTone,
+  title,
+  status,
+  description,
+  action,
+  children,
+  labelId,
+}: {
+  icon: ReactNode;
+  iconTone?: "brand" | "warning" | "danger";
+  title: string;
+  status?: ReactNode;
+  description?: ReactNode;
+  action?: ReactNode;
+  children?: ReactNode;
+  labelId?: string;
+}) {
+  return (
+    <div className="p-4 sm:p-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 gap-3.5">
+          <span
+            className={cn(
+              "grid size-9 shrink-0 place-items-center rounded-lg [&_svg]:size-[18px]",
+              iconTone === "brand" && "bg-brand-subtle text-brand-subtle-foreground",
+              iconTone === "warning" && "bg-warning-subtle text-warning-text",
+              iconTone === "danger" && "bg-danger-subtle text-danger-text",
+              !iconTone && "bg-surface-muted text-muted-foreground"
             )}
-
-            <div className="flex items-center gap-2 mt-2">
-              <button
-                type="button"
-                onClick={handleDeleteAccount}
-                disabled={deleteAccountUsername !== username || (data?.hasPin && deleteAccountPin.length !== 4)}
-                className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-[#D92D3A] hover:bg-red-700 disabled:opacity-50 text-white transition shadow-sm cursor-pointer"
-              >
-                Hapus Permanen
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowDeleteAccountModal(false);
-                  setDeleteAccountUsername("");
-                  setDeleteAccountPin("");
-                }}
-                className="flex-1 py-2.5 rounded-xl text-xs font-medium text-[#587063] hover:bg-[#E3F8EC] transition cursor-pointer"
-              >
-                Batal
-              </button>
+            aria-hidden
+          >
+            {icon}
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 id={labelId} className="font-semibold">
+                {title}
+              </h3>
+              {status}
             </div>
+            {description && <p className="mt-0.5 text-sm leading-snug text-muted-foreground">{description}</p>}
           </div>
         </div>
+        {action && <div className="shrink-0 pl-[3.125rem] sm:pl-0">{action}</div>}
+      </div>
+      {children && <div className="sm:pl-[3.125rem]">{children}</div>}
+    </div>
+  );
+}
+
+function Status({ tone, children }: { tone: "brand" | "warning"; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "rounded-full px-2 py-0.5 text-xs font-semibold",
+        tone === "brand" ? "bg-brand-subtle text-brand-subtle-foreground" : "bg-warning-subtle text-warning-text"
       )}
+    >
+      {children}
+    </span>
+  );
+}
+
+function Meter({ value, label }: { value: number; label: string }) {
+  return (
+    <div
+      role="meter"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={value}
+      className="mt-3 h-2 overflow-hidden rounded-full bg-surface-sunken"
+    >
+      <div
+        className={cn("h-full rounded-full", value >= 95 ? "bg-danger" : value >= 80 ? "bg-warning-solid" : "bg-primary")}
+        style={{ width: `${Math.max(2, value)}%` }}
+      />
     </div>
   );
 }

@@ -8,7 +8,8 @@ const RESERVED_USERNAMES = new Set([
   "admin", "administrator", "api", "app", "auth", "login", "logout",
   "register", "settings", "u", "privacy", "terms", "static", "www",
   "wert", "files", "cron", "dashboard", "download", "upload", "public",
-  "account", "help", "status", "about", "contact", "legal"
+  "account", "help", "status", "about", "contact", "legal",
+  "alat", "tools", "bantuan"
 ]);
 
 export async function POST(req: NextRequest) {

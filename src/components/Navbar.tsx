@@ -1,111 +1,140 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Settings, LogOut, RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { PdfToolsModal } from "@/components/PdfToolsModal";
+import { usePathname } from "next/navigation";
+import { usePreference, useThemeValue } from "@/hooks/useClientStore";
+import { LogOut, Moon, Sun, Settings, HelpCircle, Wrench, ChevronDown, ShieldCheck } from "lucide-react";
+import { Logo } from "@/components/Logo";
+import { Button, IconButton, buttonClasses } from "@/components/ui/button";
+import { Menu } from "@/components/ui/menu";
+import { logoutAndLeave, setTheme, type ThemeChoice } from "@/lib/client-session";
+import { cn } from "@/lib/utils";
 
 interface NavbarProps {
+  /** Logged-in page owner. When set, account controls and "Keluar" are shown. */
   username?: string;
+  /** Kept for backwards compatibility; account controls are always shown for a username. */
   showActions?: boolean;
+  /** On shared pages (e.g. /alat), show the account of this tab's active session if any. */
+  rememberUser?: boolean;
 }
 
-export function Navbar({ username, showActions = true }: NavbarProps) {
-  const router = useRouter();
-  const [loggingOut, setLoggingOut] = useState(false);
-  const [showPdfTools, setShowPdfTools] = useState(false);
+function useTheme(): [ThemeChoice, () => void] {
+  const theme = useThemeValue();
+  return [theme, () => setTheme(theme === "dark" ? "light" : "dark")];
+}
+
+export function Navbar({ username: usernameProp, rememberUser }: NavbarProps) {
+  const pathname = usePathname();
+  const [remembered] = usePreference("wert-active-user", "", "session");
+  const username = usernameProp ?? (rememberUser && remembered ? remembered : undefined);
+  const [theme, toggleTheme] = useTheme();
+  const [leaving, setLeaving] = useState(false);
 
   const handleLogout = async () => {
-    setLoggingOut(true);
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-      router.push("/");
-      router.refresh();
-    } catch {
-      router.push("/");
-    } finally {
-      setLoggingOut(false);
-    }
+    setLeaving(true);
+    await logoutAndLeave();
+  };
+
+  const navLink = (href: string, label: string, Icon: typeof Wrench) => {
+    const active = pathname === href;
+    return (
+      <Link
+        href={href}
+        prefetch
+        aria-current={active ? "page" : undefined}
+        className={cn(
+          buttonClasses({ variant: "ghost", size: "sm" }),
+          "text-muted-foreground hover:text-foreground",
+          active && "text-foreground bg-surface-muted"
+        )}
+      >
+        <Icon aria-hidden />
+        <span className="max-sm:sr-only">{label}</span>
+      </Link>
+    );
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-[#D5EADF] bg-white/90 backdrop-blur-md">
-      <div className="max-w-[1120px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-        {/* Brand / Logo */}
-        <Link href={username ? `/${username}` : "/"} prefetch={true} className="flex items-center gap-3 group">
-          {/* Logo Wert 40x40 bergaya stiker */}
-          <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center border-2 border-[#10241B] shadow-sticker-sm flex-shrink-0 transition-transform group-hover:-translate-y-0.5 overflow-hidden p-0.5">
-            <img
-              src="/logo-transparent.png"
-              alt="Logo wert.web.id"
-              className="w-full h-full object-contain"
-            />
-          </div>
-          <div className="flex flex-col leading-none">
-            <div className="flex items-center gap-1.5">
-              <span className="font-display font-extrabold text-[22px] tracking-tight text-[#10241B]">
-                wert<span className="text-[#087443]">.web.id</span>
-              </span>
-            </div>
-            <span className="hidden sm:inline text-xs font-medium text-[#587063] mt-0.5">
-              Cetak tugas tanpa WhatsApp
-            </span>
-          </div>
-        </Link>
+    <header className="sticky top-0 z-40 w-full border-b border-border bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/75">
+      <div className="mx-auto flex h-16 max-w-[1120px] items-center justify-between gap-3 px-4 sm:px-6">
+        <Logo href={username ? `/${username}` : "/"} compact />
 
-        {/* Right Actions: PDF Tools + User Context */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          {/* Tombol Konversi & Olah Dokumen (iLovePDF & PDF24) */}
-          <button
-            type="button"
-            onClick={() => setShowPdfTools(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#E3F8EC] hover:bg-[#d5f3e2] text-[#087443] border border-[#19C37D]/30 transition cursor-pointer shadow-2xs"
-            title="Pusat Konversi & Olah Dokumen via iLovePDF & PDF24 Tools"
-          >
-            <RefreshCw className="w-3.5 h-3.5 text-[#087443]" />
-            <span>Konversi PDF</span>
-          </button>
+        <nav aria-label="Navigasi utama" className="flex items-center gap-1 sm:gap-1.5">
+          {navLink("/alat", "Alat PDF", Wrench)}
 
-          {username && showActions && (
+          {username ? (
             <>
-              {/* Chip @nama */}
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#E3F8EC] text-[#087443] border border-[#D5EADF]">
-                <span className="w-2 h-2 rounded-full bg-[#19C37D] animate-pulse"></span>
-                @{username}
-              </span>
-
-              {/* Ikon Pengaturan */}
-              <Link
-                href={`/${username}/settings`}
-                prefetch={true}
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-[#587063] hover:text-[#10241B] hover:bg-[#E3F8EC] transition"
-                title="Pengaturan akun & PIN"
-              >
-                <Settings className="w-4 h-4" />
-              </Link>
-
-              {/* Tombol Keluar */}
-              <button
-                type="button"
+              <Menu
+                width={240}
+                items={[
+                  { type: "label", label: `Masuk sebagai @${username}` },
+                  {
+                    label: "Pengaturan & PIN",
+                    icon: <Settings />,
+                    href: `/${username}/settings`,
+                  },
+                  {
+                    label: theme === "dark" ? "Mode terang" : "Mode gelap",
+                    icon: theme === "dark" ? <Sun /> : <Moon />,
+                    onSelect: toggleTheme,
+                  },
+                  { label: "Bantuan", icon: <HelpCircle />, href: "/bantuan" },
+                  { type: "separator" },
+                  { label: "Keluar dari komputer ini", icon: <LogOut />, tone: "danger", onSelect: handleLogout },
+                ]}
+                trigger={(props) => (
+                  <button
+                    {...props}
+                    type="button"
+                    className={cn(
+                      buttonClasses({ variant: "ghost", size: "sm" }),
+                      "max-w-[180px] gap-1.5 text-foreground"
+                    )}
+                  >
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-subtle text-brand-subtle-foreground text-xs font-bold uppercase">
+                      {username.charAt(0)}
+                    </span>
+                    <span className="truncate max-sm:sr-only">@{username}</span>
+                    <ChevronDown className="size-3.5! text-subtle-foreground" aria-hidden />
+                  </button>
+                )}
+              />
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={handleLogout}
-                disabled={loggingOut}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#D92D3A] hover:bg-[#FFEAEC] transition cursor-pointer"
-                title="Keluar dari sesi ini"
+                loading={leaving}
+                icon={<LogOut aria-hidden />}
+                className="ml-0.5"
               >
-                <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Keluar</span>
-              </button>
+                Keluar
+              </Button>
+            </>
+          ) : (
+            <>
+              {navLink("/bantuan", "Bantuan", HelpCircle)}
+              <IconButton
+                label={theme === "dark" ? "Gunakan mode terang" : "Gunakan mode gelap"}
+                size="sm"
+                onClick={toggleTheme}
+              >
+                {theme === "dark" ? <Sun /> : <Moon />}
+              </IconButton>
             </>
           )}
-        </div>
+        </nav>
       </div>
-
-      {/* Modal Pusat Konversi Dokumen (iLovePDF) */}
-      <PdfToolsModal
-        isOpen={showPdfTools}
-        onClose={() => setShowPdfTools(false)}
-      />
     </header>
+  );
+}
+
+export function PrivacyNote({ className }: { className?: string }) {
+  return (
+    <p className={cn("flex items-center gap-1.5 text-[13px] text-muted-foreground", className)}>
+      <ShieldCheck className="size-4 text-brand-text shrink-0" aria-hidden />
+      Di komputer umum? Tekan <strong className="font-semibold text-foreground">Keluar</strong> setelah selesai.
+    </p>
   );
 }

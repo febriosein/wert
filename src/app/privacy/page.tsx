@@ -1,183 +1,151 @@
-import { InfoPageLayout } from "@/components/InfoPageLayout";
-import { ShieldCheck, Lock, Clock, Ban, Server, FileCheck, CheckCircle2 } from "lucide-react";
+import Link from "next/link";
 import type { Metadata } from "next";
+import { InfoDefinitions, InfoPageLayout, InfoSection, InfoSummary } from "@/components/InfoPageLayout";
 
 export const metadata: Metadata = {
-  title: "Kebijakan Privasi - wert.web.id",
-  description: "Prinsip Zero-PII dan perlindungan privasi dokumen tugas di wert.web.id.",
+  title: "Kebijakan privasi",
+  description:
+    "Data apa yang disimpan wert.web.id, berapa lama disimpan, dan cara kamu menghapusnya.",
 };
+
+const linkClass = "font-semibold text-brand-text underline underline-offset-4 hover:no-underline";
 
 export default function PrivacyPage() {
   return (
     <InfoPageLayout
-      title="Kebijakan Privasi"
-      subtitle="Dirancang dari awal dengan prinsip Zero-PII (Zero Personally Identifiable Information) agar dokumen tugasmu tidak tertinggal di komputer umum fotokopian."
-      badge="Keamanan & Privasi"
+      title="Kebijakan privasi"
+      subtitle="wert dibuat untuk dipakai di komputer umum, seperti di tempat fotokopi. Di sini kami jelaskan data apa yang kami simpan, berapa lama, dan bagaimana kamu bisa menghapusnya."
     >
-      <div className="flex flex-col gap-6 text-left">
-        {/* Highlight Card: 4 Jaminan Utama */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="p-5 rounded-[22px] bg-white border border-[#D5EADF] shadow-soft flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-[#E3F8EC] text-[#087443] flex items-center justify-center shrink-0 border border-[#D5EADF]">
-              <Lock className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="font-display font-bold text-sm text-[#10241B]">Zero-PII (Tanpa Data Pribadi)</h3>
-              <p className="text-xs text-[#587063] mt-1 leading-relaxed">
-                Tidak ada nama lengkap, nomor HP, email, atau password. Cukup buat room unik @namamu.
-              </p>
-            </div>
-          </div>
+      <div className="flex flex-col gap-10">
+        <InfoSummary
+          items={[
+            "Kami tidak meminta email, nomor HP, atau kata sandi. Cukup nama halaman.",
+            "File terhapus otomatis 24 jam setelah diunggah, kecuali kamu memperpanjang atau mematikannya.",
+            "PIN tidak disimpan dalam bentuk aslinya, hanya hash-nya.",
+            "Isi filemu hanya diproses untuk pratinjau dan cetak. Tidak dijual dan tidak dipakai untuk melatih AI.",
+            "Kamu bisa menghapus semua file atau seluruh halamanmu kapan saja lewat Pengaturan.",
+          ]}
+        />
 
-          <div className="p-5 rounded-[22px] bg-white border border-[#D5EADF] shadow-soft flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-[#FFF4B8] text-[#10241B] flex items-center justify-center shrink-0 border border-[#FFE45C]">
-              <Clock className="w-5 h-5 text-[#087443]" />
-            </div>
-            <div>
-              <h3 className="font-display font-bold text-sm text-[#10241B]">Hapus Otomatis 24 Jam</h3>
-              <p className="text-xs text-[#587063] mt-1 leading-relaxed">
-                Semua file tugas otomatis terhapus bersih dari server dalam 24 jam demi keamanan tugasmu.
-              </p>
-            </div>
-          </div>
+        <InfoSection id="data" title="Data yang kami simpan">
+          <p>Kami hanya menyimpan yang dibutuhkan supaya halamanmu bisa dibuka dan filemu bisa dicetak.</p>
+          <InfoDefinitions
+            items={[
+              {
+                term: "Nama halaman",
+                detail: (
+                  <>
+                    Nama yang kamu pilih sendiri, misalnya <code>wert.web.id/namamu</code>. Kami tidak meminta nama asli,
+                    email, nomor HP, atau kata sandi.
+                  </>
+                ),
+              },
+              {
+                term: "PIN (opsional)",
+                detail:
+                  "Kalau kamu memasang PIN 4 angka, kami menyimpannya sebagai hash Argon2id, bukan angka aslinya. Kode pemulihanmu disimpan dengan cara yang sama, jadi kami tidak bisa melihat keduanya.",
+              },
+              {
+                term: "File dan tautan",
+                detail:
+                  "File yang kamu unggah dan tautan yang kamu simpan (misalnya Google Drive atau Canva), beserta nama, ukuran, dan waktu unggahnya.",
+              },
+              {
+                term: "Data sesi",
+                detail:
+                  "Saat kamu masuk, kami membuat sesi dan menyimpan sidik acak (hash) dari alamat IP perangkat — bukan alamat IP-nya sendiri. Kami juga mencatat kapan halamanmu terakhir dipakai.",
+              },
+            ]}
+          />
+        </InfoSection>
 
-          <div className="p-5 rounded-[22px] bg-white border border-[#D5EADF] shadow-soft flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-[#E4EEFF] text-[#1D4ED8] flex items-center justify-center shrink-0 border border-blue-200">
-              <Ban className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="font-display font-bold text-sm text-[#10241B]">Bebas Pelatihan AI</h3>
-              <p className="text-xs text-[#587063] mt-1 leading-relaxed">
-                File tugasmu tidak pernah dibaca bot, tidak diindeks mesin pencari, dan tidak dipakai melatih model AI.
-              </p>
-            </div>
-          </div>
+        <InfoSection id="masa-simpan" title="Berapa lama data disimpan">
+          <InfoDefinitions
+            items={[
+              {
+                term: "File",
+                detail:
+                  "Secara bawaan, file terhapus otomatis 24 jam setelah diunggah. Kamu bisa memperpanjangnya 24 jam lagi, atau mematikan hapus otomatis per file maupun untuk semua file di Pengaturan. File yang hapus otomatisnya dimatikan tetap tersimpan sampai kamu menghapusnya.",
+              },
+              {
+                term: "Sesi",
+                detail:
+                  "Sesi berakhir setelah 30 menit tidak dipakai, dan paling lama 2 jam. Sesi yang sudah berakhir dibersihkan secara berkala.",
+              },
+              {
+                term: "Kode QR dari HP",
+                detail: "Kode QR untuk mengirim file dari HP hanya berlaku 10 menit.",
+              },
+              {
+                term: "Halaman",
+                detail:
+                  "Halaman yang tidak dibuka selama 30 hari dan sudah tidak berisi file akan dihapus, sehingga namanya bisa dipakai orang lain.",
+              },
+            ]}
+          />
+        </InfoSection>
 
-          <div className="p-5 rounded-[22px] bg-white border border-[#D5EADF] shadow-soft flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-[#FFEAEC] text-[#D92D3A] flex items-center justify-center shrink-0 border border-red-200">
-              <Server className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="font-display font-bold text-sm text-[#10241B]">Anti-Cache Komputer Publik</h3>
-              <p className="text-xs text-[#587063] mt-1 leading-relaxed">
-                Header anti-cache ketat mencegah browser fotokopi menyimpan salinan file di harddisk lokal.
-              </p>
-            </div>
-          </div>
-        </div>
+        <InfoSection id="penggunaan" title="Untuk apa data dipakai">
+          <p>
+            Filemu hanya diproses untuk ditampilkan di halamanmu: membuat pratinjau, memeriksa bahwa jenis file sesuai
+            dengan ekstensinya, dan mengirimnya ke printer saat kamu menekan Cetak.
+          </p>
+          <p>
+            Kami <strong>tidak menjual</strong> data atau filemu, <strong>tidak memakainya untuk iklan</strong>, dan{" "}
+            <strong>tidak memakainya untuk melatih AI</strong>.
+          </p>
+        </InfoSection>
 
-        {/* Detailed Legal Document Container */}
-        <article className="bg-white p-6 sm:p-10 rounded-[28px] border border-[#D5EADF] shadow-soft flex flex-col gap-8 text-[#10241B]">
-          <div className="border-b border-[#D5EADF] pb-4">
-            <span className="text-[11px] font-mono font-semibold text-[#587063] uppercase tracking-wider">
-              Dokumen Kebijakan Resmi
-            </span>
-            <p className="text-xs text-[#587063] mt-1">Terakhir diperbarui: 30 Oktober 2026</p>
-          </div>
+        <InfoSection id="penyimpanan" title="Di mana file disimpan">
+          <p>
+            File disimpan di layanan penyimpanan Supabase. Saat kamu mengunduh file, wert membuat tautan sementara yang
+            hanya berlaku sebentar.
+          </p>
+        </InfoSection>
 
-          {/* Section 1 */}
-          <section className="space-y-3">
-            <h2 className="font-display font-bold text-lg sm:text-xl text-[#10241B] flex items-center gap-2">
-              <span className="w-7 h-7 rounded-lg bg-[#E3F8EC] text-[#087443] text-xs font-mono font-bold flex items-center justify-center">
-                1
-              </span>
-              <span>Filosofi & Data yang Kami Kumpulkan</span>
-            </h2>
-            <p className="text-xs sm:text-sm text-[#587063] leading-relaxed">
-              Wert (<b className="text-[#10241B]">wert.web.id</b>) lahir untuk mengatasi masalah ribuan mahasiswa dan pelajar yang terpaksa login WhatsApp Web atau mencolokkan flashdisk bervirus di komputer rental fotokopian. Kami mengadopsi prinsip <b>Privacy by Design</b>:
-            </p>
-            <ul className="space-y-2 text-xs sm:text-sm text-[#587063] pl-2">
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#087443] shrink-0 mt-0.5" />
-                <span>
-                  <b className="text-[#10241B]">Nama Halaman (@username):</b> Karakter alfanumerik bebas yang Anda pilih sendiri tanpa memerlukan email maupun nomor telepon.
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#087443] shrink-0 mt-0.5" />
-                <span>
-                  <b className="text-[#10241B]">PIN 4-Digit (Opsional):</b> Jika diaktifkan, PIN di-hash satu arah menggunakan standar kriptografi <b>Argon2id</b> dengan salt acak dan secret pepper tingkat server. Kami tidak dapat mengetahui PIN asli Anda.
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#087443] shrink-0 mt-0.5" />
-                <span>
-                  <b className="text-[#10241B]">File Dokumen Tugas:</b> Hanya disimpan sementara di media penyimpanan terisolasi untuk tujuan pratinjau dan instruksi cetak ke printer.
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#087443] shrink-0 mt-0.5" />
-                <span>
-                  <b className="text-[#10241B]">Hash IP & User-Agent Sementara:</b> Dipakai murni untuk pembatasan laju (*rate limiting*) guna mencegah serangan bot atau brute-force PIN.
-                </span>
-              </li>
-            </ul>
-          </section>
+        <InfoSection id="komputer-umum" title="Perlindungan di komputer umum">
+          <p>Komputer fotokopi dipakai banyak orang bergantian. Karena itu, wert melakukan beberapa hal ini:</p>
+          <ul>
+            <li>
+              Halaman pribadi dikirim dengan header <code>Cache-Control: no-store</code>, supaya browser tidak menyimpan
+              salinannya.
+            </li>
+            <li>Cookie sesi bersifat HttpOnly, jadi tidak bisa dibaca oleh skrip di halaman.</li>
+            <li>
+              Kalau PIN salah dimasukkan 5 kali, halaman dikunci selama 15 menit.
+            </li>
+            <li>
+              Setelah mencetak, wert menawarkan untuk keluar dan menampilkan hitung mundur 60 detik sebelum keluar
+              otomatis.
+            </li>
+          </ul>
+          <p>
+            Meski begitu, browser, printer, atau folder unduhan di komputer itu berada di luar kendali kami. Hindari
+            mengunduh file ke komputer umum, dan <strong>selalu tekan Keluar</strong> setelah selesai.
+          </p>
+        </InfoSection>
 
-          {/* Section 2 */}
-          <section className="space-y-3">
-            <h2 className="font-display font-bold text-lg sm:text-xl text-[#10241B] flex items-center gap-2">
-              <span className="w-7 h-7 rounded-lg bg-[#E3F8EC] text-[#087443] text-xs font-mono font-bold flex items-center justify-center">
-                2
-              </span>
-              <span>Siklus Hidup File & Penghapusan Otomatis (Auto-Delete)</span>
-            </h2>
-            <p className="text-xs sm:text-sm text-[#587063] leading-relaxed">
-              Kami tidak bertindak sebagai media arsip file permanen. Setiap file yang diunggah memiliki timer penghapusan otomatis:
-            </p>
-            <div className="p-4 rounded-2xl bg-[#F4FBF7] border border-[#D5EADF] text-xs sm:text-sm space-y-2">
-              <p>
-                ⏱️ <b>Default 24 Jam:</b> Setelah 24 jam sejak waktu unggah, cron server akan menghapus file fisik dari Supabase Storage dan menghapus metadata dari basis data secara permanen.
-              </p>
-              <p>
-                🔄 <b>Perpanjangan & Pengaturan Manual:</b> Anda memiliki opsi melalui menu file untuk memperpanjang timer 24 jam lagi, menyimpannya tanpa batas waktu (*keep permanently*), atau menghapus file seketika.
-              </p>
-              <p>
-                🧹 <b>Pembersihan Akun Pasif (30 Hari):</b> Akun yang tidak memiliki aktivitas berkunjung selama 30 hari akan dihapus otomatis beserta seluruh filenya demi mendaur ulang ruang dan username.
-              </p>
-            </div>
-          </section>
+        <InfoSection id="kendali" title="Kendali ada di tanganmu">
+          <ul>
+            <li>Hapus file satu per satu dari halamanmu, atau semuanya sekaligus lewat Pengaturan.</li>
+            <li>Hapus seluruh halaman beserta semua filenya lewat Pengaturan.</li>
+          </ul>
+          <p>
+            Kami berusaha mengikuti prinsip pelindungan data dalam Undang-Undang No. 27 Tahun 2022 tentang Pelindungan
+            Data Pribadi.
+          </p>
+        </InfoSection>
 
-          {/* Section 3 */}
-          <section className="space-y-3">
-            <h2 className="font-display font-bold text-lg sm:text-xl text-[#10241B] flex items-center gap-2">
-              <span className="w-7 h-7 rounded-lg bg-[#E3F8EC] text-[#087443] text-xs font-mono font-bold flex items-center justify-center">
-                3
-              </span>
-              <span>Proteksi Komputer Rental Fotokopi</span>
-            </h2>
-            <p className="text-xs sm:text-sm text-[#587063] leading-relaxed">
-              Komputer rental fotokopian diakses oleh puluhan orang bergantian setiap hari. Untuk melindungi kerahasiaan tugas Anda:
-            </p>
-            <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm text-[#587063]">
-              <li>
-                Semua respons file disajikan dengan header HTTP: <br />
-                <code className="text-[11px] font-mono bg-[#E3F8EC] text-[#087443] px-2 py-0.5 rounded">
-                  Cache-Control: private, no-cache, no-store, must-revalidate, max-age=0
-                </code>
-              </li>
-              <li>
-                Sistem menyediakan modal dialog peringatan keluar (*Auto-Logout Guard*) setelah perintah cetak dikirim ke printer.
-              </li>
-              <li>
-                Mekanisme IDOR (Insecure Direct Object Reference) yang ketat memastikan tidak ada orang lain yang dapat memanipulasi file Anda tanpa hak akses yang sah.
-              </li>
-            </ul>
-          </section>
-
-          {/* Section 4 */}
-          <section className="space-y-3">
-            <h2 className="font-display font-bold text-lg sm:text-xl text-[#10241B] flex items-center gap-2">
-              <span className="w-7 h-7 rounded-lg bg-[#E3F8EC] text-[#087443] text-xs font-mono font-bold flex items-center justify-center">
-                4
-              </span>
-              <span>Kepatuhan Regulasi & Perlindungan Hukum</span>
-            </h2>
-            <p className="text-xs sm:text-sm text-[#587063] leading-relaxed">
-              Layanan Wert tunduk dan mematuhi prinsip-prinsip pelindungan data yang diatur dalam <b>Undang-Undang Republik Indonesia No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP)</b>. Anda memiliki hak penuh untuk menghapus data Anda kapan saja melalui fitur <i>Hapus Akun & Seluruh File</i> di menu Pengaturan.
-            </p>
-          </section>
-        </article>
+        <InfoSection id="perubahan" title="Perubahan kebijakan">
+          <p>
+            Kalau kebijakan ini berubah, tanggal &ldquo;Terakhir diperbarui&rdquo; di atas ikut berubah. Ada pertanyaan?
+            Lihat{" "}
+            <Link href="/bantuan" className={linkClass}>
+              Pusat Bantuan
+            </Link>
+            .
+          </p>
+        </InfoSection>
       </div>
     </InfoPageLayout>
   );

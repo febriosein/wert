@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Bricolage_Grotesque } from "next/font/google";
+import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -15,33 +16,52 @@ const bricolage = Bricolage_Grotesque({
 });
 
 export const metadata: Metadata = {
-  title: "wert.web.id - Kirim file, langsung cetak",
-  description: "Buka halaman tugasmu dan tunjukkan ke tukang fotokopi. Tanpa chat WhatsApp.",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://wert.web.id"),
+  title: {
+    default: "wert.web.id — Cetak tugas di fotokopian tanpa WhatsApp",
+    template: "%s · wert.web.id",
+  },
+  description:
+    "Simpan file tugas sementara, buka dari komputer fotokopian dengan nama halamanmu, lalu langsung cetak. Tanpa login WhatsApp, file terhapus otomatis dalam 24 jam.",
+  applicationName: "wert.web.id",
+  openGraph: {
+    title: "wert.web.id — Cetak tugas di fotokopian tanpa WhatsApp",
+    description: "Ketik nama halamanmu di komputer fotokopian, buka file, lalu cetak. File terhapus otomatis dalam 24 jam.",
+    siteName: "wert.web.id",
+    locale: "id_ID",
+    type: "website",
+  },
   icons: {
     icon: [
       { url: "/favicon.ico" },
       { url: "/icon.png", type: "image/png" },
     ],
-    apple: [
-      { url: "/apple-icon.png", type: "image/png" },
-    ],
+    apple: [{ url: "/apple-icon.png", type: "image/png" }],
   },
 };
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6faf7" },
+    { media: "(prefers-color-scheme: dark)", color: "#0f1612" },
+  ],
+};
+
+// Applies the saved theme (or the system preference) before first paint to avoid a flash.
+const themeScript = `(function(){try{var t=localStorage.getItem("wert-theme");var d=t?t==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d);}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
       lang="id"
       suppressHydrationWarning
-      className={`${plusJakarta.variable} ${bricolage.variable} h-full antialiased light`}
-      style={{ colorScheme: "light" }}
+      className={`${plusJakarta.variable} ${bricolage.variable} h-full antialiased`}
     >
-      <body
-        className="min-h-full flex flex-col font-sans bg-[#F4FBF7] text-[#10241B]"
-        style={{ backgroundColor: "#F4FBF7", color: "#10241B", colorScheme: "light" }}
-        suppressHydrationWarning
-      >
-        {children}
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body className="min-h-full flex flex-col bg-background text-foreground font-sans" suppressHydrationWarning>
+        <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
   );

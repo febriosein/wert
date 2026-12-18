@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { createHash, randomBytes } from "crypto";
+import { createHash, createHmac, randomBytes } from "crypto";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export const SESSION_COOKIE_NAME = "wert_session";
@@ -14,11 +14,25 @@ export function hashToken(token: string): string {
 }
 
 /**
- * Create a new session in database and set HttpOnly cookie
+ * Keyed hash of the client IP. The raw address is never stored; without a secret
+ * configured we store nothing rather than fall back to a plain (reversible) value.
  */
-export async function createSession(userId: string, ipHash?: string): Promise<string> {
+export function hashClientIp(rawForwardedFor?: string | null): string | null {
+  const ip = (rawForwardedFor || "").split(",")[0].trim();
+  if (!ip) return null;
+  const secret = process.env.IP_HASH_SECRET || process.env.PIN_PEPPER;
+  if (!secret) return null;
+  return createHmac("sha256", secret).update(`wert-ip:${ip}`).digest("hex");
+}
+
+/**
+ * Create a new session in database and set HttpOnly cookie.
+ * `clientIp` is the raw x-forwarded-for / x-real-ip header; it is hashed before storage.
+ */
+export async function createSession(userId: string, clientIp?: string): Promise<string> {
   const token = randomBytes(32).toString("hex");
   const idHash = hashToken(token);
+  const ipHash = hashClientIp(clientIp);
   
   const now = new Date();
   const expiresAt = new Date(now.getTime() + IDLE_TIMEOUT_MINUTES * 60 * 1000);
@@ -31,7 +45,7 @@ export async function createSession(userId: string, ipHash?: string): Promise<st
       user_id: userId,
       expires_at: expiresAt.toISOString(),
       last_seen_at: nowIso,
-      ip_hash: ipHash || null,
+      ip_hash: ipHash,
     }),
     supabaseAdmin
       .from("users")
@@ -56,6 +70,13 @@ export async function createSession(userId: string, ipHash?: string): Promise<st
   return token;
 }
 
+interface SessionUser {
+  id: string;
+  username: string;
+  pin_hash: string | null;
+  auto_delete_enabled: boolean;
+}
+
 /**
  * Validate current session from request cookie
  */
@@ -75,11 +96,10 @@ export async function getCurrentSession(): Promise<{
   // Query session joined with user
   const { data: session, error } = await supabaseAdmin
     .from("sessions")
+    // "*" so the optional created_at column (migration 00005) is picked up when present
+    // without breaking on databases that don't have it yet.
     .select(`
-      id_hash,
-      user_id,
-      expires_at,
-      last_seen_at,
+      *,
       users:user_id (
         id,
         username,
@@ -95,14 +115,23 @@ export async function getCurrentSession(): Promise<{
     return null;
   }
 
-  const user = session.users as any;
+  const user = session.users as unknown as SessionUser;
+
+  // Absolute cap: a session never lives longer than MAX_SESSION_HOURS, however active it is.
+  const createdAt = (session as { created_at?: string | null }).created_at;
+  const hardLimitMs = createdAt ? new Date(createdAt).getTime() + MAX_SESSION_HOURS * 60 * 60 * 1000 : null;
+  if (hardLimitMs !== null && Date.now() >= hardLimitMs) {
+    await supabaseAdmin.from("sessions").delete().eq("id_hash", idHash);
+    return null;
+  }
 
   // Touch session (slide idle expiration by 30 mins) only if > 5 minutes have passed
   // This avoids a blocking write to the database on every rapid request (e.g. dashboard mount right after login)
   const lastSeenMs = session.last_seen_at ? new Date(session.last_seen_at).getTime() : 0;
   const fiveMinutesMs = 5 * 60 * 1000;
   if (Date.now() - lastSeenMs > fiveMinutesMs) {
-    const newExpiresAt = new Date(Date.now() + IDLE_TIMEOUT_MINUTES * 60 * 1000);
+    const idleExpiry = Date.now() + IDLE_TIMEOUT_MINUTES * 60 * 1000;
+    const newExpiresAt = new Date(hardLimitMs !== null ? Math.min(idleExpiry, hardLimitMs) : idleExpiry);
     await supabaseAdmin
       .from("sessions")
       .update({

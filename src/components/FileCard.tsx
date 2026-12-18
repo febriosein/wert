@@ -2,641 +2,430 @@
 
 import { useState } from "react";
 import {
-  FileText,
-  FileSpreadsheet,
-  Presentation,
-  Image as ImageIcon,
-  Archive,
-  Download,
+  MoreHorizontal,
   Printer,
+  Download,
+  Eye,
+  RefreshCw,
   Trash2,
   Clock,
-  MoreVertical,
-  RotateCcw,
-  RefreshCw,
-  FileCode,
-  X,
-  Pin,
-  Check,
+  TimerOff,
+  TimerReset,
   ExternalLink,
-  Link2,
   Copy,
-  Globe,
-  Sparkles,
+  Wrench,
+  Check,
+  Pin,
 } from "lucide-react";
+import { Button, ButtonLink, IconButton } from "@/components/ui/button";
+import { Menu, type MenuEntry } from "@/components/ui/menu";
+import { useToast } from "@/components/ui/toast";
+import {
+  fileTypeInfo,
+  expiryInfo,
+  isImageExt,
+  isLinkItem,
+  linkUrlOf,
+  kindOf,
+  type FileItem,
+} from "@/lib/file-types";
 import { getLinkPlatformInfo } from "@/lib/links";
-import { formatBytes, formatCountdown } from "@/lib/utils";
-import { Dropzone } from "./Dropzone";
+import { suggestedToolsFor, toolUrl, PROVIDER_LABEL, defaultProvider } from "@/lib/pdf-tools";
+import { cn, formatBytes } from "@/lib/utils";
 
-export interface FileItem {
-  id: string;
-  display_name: string;
-  ext: string;
-  size_bytes: number;
-  status: "uploading" | "ready" | "processing" | "failed";
-  pdf_key?: string | null;
-  docx_key?: string | null;
-  expires_at?: string | null;
-  created_at: string;
-  kind?: "document" | "image" | "archive" | "link";
-  url?: string | null;
-  storage_key?: string | null;
-}
+export type { FileItem };
 
-interface FileCardProps {
-  file: FileItem;
+export interface FileActions {
   onPreview: (file: FileItem) => void;
+  onPrint: (file: FileItem) => void;
   onDelete: (file: FileItem) => void;
+  onReplace: (file: FileItem) => void;
   onRefresh: () => void;
-  onOptimisticUpdate?: (id: string, partial: Partial<FileItem>) => void;
-  isSelected?: boolean;
-  onToggleSelect?: (id: string) => void;
+  onOptimisticUpdate: (id: string, partial: Partial<FileItem>) => void;
 }
 
-export function FileCard({
+interface ItemProps extends FileActions {
+  file: FileItem;
+  selected?: boolean;
+  onToggleSelect?: (id: string) => void;
+  selectionMode?: boolean;
+}
+
+/* ------------------------------------------------------------------ */
+
+export function ExpiryLabel({ expiresAt, className }: { expiresAt?: string | null; className?: string }) {
+  const e = expiryInfo(expiresAt);
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 tabular whitespace-nowrap",
+        e.tone === "none" && "text-muted-foreground",
+        e.tone === "calm" && "text-muted-foreground",
+        e.tone === "soon" && "text-warning-text font-medium",
+        e.tone === "urgent" && "text-danger-text font-semibold",
+        className
+      )}
+      title={e.label}
+    >
+      {e.tone === "none" ? <Pin className="size-3.5" aria-hidden /> : <Clock className="size-3.5" aria-hidden />}
+      <span className="sr-only">{e.label}</span>
+      <span aria-hidden>{e.short}</span>
+    </span>
+  );
+}
+
+function useFileMenu(file: FileItem, actions: FileActions): MenuEntry[] {
+  const toast = useToast();
+  const isLink = isLinkItem(file);
+  const kind = kindOf(file);
+  const url = linkUrlOf(file);
+
+  const patchExpiry = async (action: "extend" | "toggle_auto_delete", next: string | null, message: string) => {
+    const previous = file.expires_at ?? null;
+    actions.onOptimisticUpdate(file.id, { expires_at: next });
+    try {
+      const res = await fetch(`/api/files/${file.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (!res.ok) throw new Error();
+      toast.success(message);
+    } catch {
+      actions.onOptimisticUpdate(file.id, { expires_at: previous });
+      toast.error("Perubahan tidak tersimpan", { description: "Periksa koneksi lalu coba lagi." });
+    }
+  };
+
+  const in24h = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
+  const items: MenuEntry[] = [];
+  if (isLink) {
+    items.push(
+      { label: "Buka tautan", icon: <ExternalLink />, href: url, external: true },
+      {
+        label: "Salin alamat",
+        icon: <Copy />,
+        onSelect: async () => {
+          try {
+            await navigator.clipboard.writeText(url);
+            toast.success("Alamat tautan tersalin");
+          } catch {
+            toast.error("Tidak bisa menyalin otomatis");
+          }
+        },
+      }
+    );
+  } else {
+    items.push(
+      { label: "Lihat pratinjau", icon: <Eye />, onSelect: () => actions.onPreview(file) },
+      { label: "Unduh", icon: <Download />, href: `/api/files/${file.id}/download` },
+      { label: "Ganti dengan versi baru", icon: <RefreshCw />, onSelect: () => actions.onReplace(file) }
+    );
+  }
+
+  const tools = suggestedToolsFor(kind);
+  if (tools.length) {
+    items.push({ type: "separator" }, { type: "label", label: "Alat untuk file ini" });
+    tools.forEach((t) =>
+      items.push({
+        label: t.title,
+        icon: <Wrench />,
+        href: toolUrl(t),
+        external: true,
+        hint: PROVIDER_LABEL[defaultProvider(t)],
+      })
+    );
+    if (kind === "pdf") items.push({ label: "Alat PDF lainnya", icon: <Wrench />, href: "/alat?untuk=pdf" });
+  }
+
+  items.push({ type: "separator" });
+  if (file.expires_at) {
+    items.push(
+      {
+        label: "Perpanjang 24 jam",
+        icon: <TimerReset />,
+        onSelect: () => patchExpiry("extend", in24h(), "Diperpanjang 24 jam dari sekarang"),
+      },
+      {
+        label: "Jangan hapus otomatis",
+        icon: <TimerOff />,
+        onSelect: () => patchExpiry("toggle_auto_delete", null, "Hapus otomatis dimatikan untuk item ini"),
+      }
+    );
+  } else {
+    items.push({
+      label: "Hapus otomatis dalam 24 jam",
+      icon: <Clock />,
+      onSelect: () => patchExpiry("toggle_auto_delete", in24h(), "Item ini akan terhapus dalam 24 jam"),
+    });
+  }
+  items.push({ type: "separator" }, { label: "Hapus", icon: <Trash2 />, tone: "danger", onSelect: () => actions.onDelete(file) });
+  return items;
+}
+
+function Thumb({ file, size = "md" }: { file: FileItem; size?: "md" | "lg" }) {
+  const [broken, setBroken] = useState(false);
+  const type = fileTypeInfo(file);
+  const showImage = isImageExt(file.ext) && !broken;
+  return (
+    <span
+      className={cn(
+        "relative grid shrink-0 place-items-center overflow-hidden rounded-lg",
+        size === "md" ? "size-11" : "size-full rounded-none",
+        type.subtle,
+        type.text
+      )}
+    >
+      {showImage ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={`/api/files/${file.id}/preview`}
+          alt=""
+          loading="lazy"
+          onError={() => setBroken(true)}
+          className="absolute inset-0 size-full object-cover"
+        />
+      ) : (
+        <type.Icon className={size === "md" ? "size-5" : "size-10"} aria-hidden />
+      )}
+    </span>
+  );
+}
+
+function SelectBox({
   file,
-  onPreview,
-  onDelete,
-  onRefresh,
-  onOptimisticUpdate,
-  isSelected,
-  onToggleSelect,
-}: FileCardProps) {
-  const [showMenu, setShowMenu] = useState(false);
-  const [showReplaceModal, setShowReplaceModal] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
+  selected,
+  onToggle,
+  className,
+}: {
+  file: FileItem;
+  selected?: boolean;
+  onToggle?: (id: string) => void;
+  className?: string;
+}) {
+  if (!onToggle) return null;
+  return (
+    <label className={cn("relative z-10 grid size-8 shrink-0 cursor-pointer place-items-center rounded-md", className)}>
+      <input
+        type="checkbox"
+        checked={Boolean(selected)}
+        onChange={() => onToggle(file.id)}
+        aria-label={`Pilih ${file.display_name}`}
+        className="peer sr-only"
+      />
+      <span
+        aria-hidden
+        className={cn(
+          "grid size-[18px] place-items-center rounded-[5px] border transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring",
+          selected ? "border-primary-strong bg-primary-strong text-white" : "border-input bg-surface"
+        )}
+      >
+        {selected && <Check className="size-3.5 stroke-[3]" />}
+      </span>
+    </label>
+  );
+}
 
-  const isLink = file.ext === "link" || Boolean(file.url) || Boolean(file.storage_key?.startsWith("link:"));
-  const linkUrl = file.url || (file.storage_key?.startsWith("link:") ? file.storage_key.slice(5) : "");
-  const platformInfo = isLink ? getLinkPlatformInfo(linkUrl) : null;
+/* ------------------------------------------------------------------ */
+/* List row (default view) */
 
-  const handleCopyLink = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (linkUrl) {
-      navigator.clipboard.writeText(linkUrl);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2000);
-    }
-  };
-
-  const handleOpenLink = (e?: React.MouseEvent) => {
-    e?.stopPropagation();
-    if (linkUrl) {
-      window.open(linkUrl, "_blank", "noopener,noreferrer");
-    }
-  };
-
-  const countdown = formatCountdown(file.expires_at);
-  const cleanExt = (file.ext || "").toLowerCase();
-
-  // Color tokens per file type from design.md
-  const getFileTypeStyle = (ext: string) => {
-    if (isLink && platformInfo) {
-      return {
-        bg: platformInfo.badgeBg,
-        text: platformInfo.badgeText,
-        color: platformInfo.accentColor,
-        badgeBg: `${platformInfo.badgeBg} ${platformInfo.badgeText}`,
-        icon: <Link2 className="w-9 h-9" style={{ color: platformInfo.accentColor }} />,
-      };
-    }
-    if (ext === "pdf") {
-      return {
-        bg: "bg-[#FFEAE7]",
-        text: "text-[#B4232E]",
-        color: "#FF5A4F",
-        badgeBg: "bg-[#FFEAE7] text-[#B4232E]",
-        icon: <FileText className="w-9 h-9 text-[#FF5A4F]" />,
-      };
-    }
-    if (["docx", "doc"].includes(ext)) {
-      return {
-        bg: "bg-[#E4EEFF]",
-        text: "text-[#1D4ED8]",
-        color: "#3B82F6",
-        badgeBg: "bg-[#E4EEFF] text-[#1D4ED8]",
-        icon: <FileText className="w-9 h-9 text-[#3B82F6]" />,
-      };
-    }
-    if (["png", "jpg", "jpeg", "heic", "webp"].includes(ext)) {
-      return {
-        bg: "bg-[#EFE9FF]",
-        text: "text-[#6D3FD6]",
-        color: "#8B5CF6",
-        badgeBg: "bg-[#EFE9FF] text-[#6D3FD6]",
-        icon: <ImageIcon className="w-9 h-9 text-[#8B5CF6]" />,
-      };
-    }
-    if (["xlsx", "xls", "csv"].includes(ext)) {
-      return {
-        bg: "bg-[#E3F8EC]",
-        text: "text-[#087443]",
-        color: "#19C37D",
-        badgeBg: "bg-[#E3F8EC] text-[#087443]",
-        icon: <FileSpreadsheet className="w-9 h-9 text-[#19C37D]" />,
-      };
-    }
-    if (["pptx", "ppt"].includes(ext)) {
-      return {
-        bg: "bg-[#FFEFDD]",
-        text: "text-[#A4510A]",
-        color: "#FF9A3D",
-        badgeBg: "bg-[#FFEFDD] text-[#A4510A]",
-        icon: <Presentation className="w-9 h-9 text-[#FF9A3D]" />,
-      };
-    }
-    if (["zip", "rar", "7z"].includes(ext)) {
-      return {
-        bg: "bg-[#EDF3EF]",
-        text: "text-[#3F5448]",
-        color: "#8AA095",
-        badgeBg: "bg-[#EDF3EF] text-[#3F5448]",
-        icon: <Archive className="w-9 h-9 text-[#8AA095]" />,
-      };
-    }
-    return {
-      bg: "bg-[#EDF3EF]",
-      text: "text-[#3F5448]",
-      color: "#8AA095",
-      badgeBg: "bg-[#EDF3EF] text-[#3F5448]",
-      icon: <FileCode className="w-9 h-9 text-[#8AA095]" />,
-    };
-  };
-
-  const style = getFileTypeStyle(cleanExt);
-  const isUrgent = Boolean(file.expires_at && countdown.isUrgent);
-  const isImage = ["png", "jpg", "jpeg", "webp", "gif"].includes(cleanExt);
-  const [imageError, setImageError] = useState(false);
-
-  const handleExtend = async () => {
-    setShowMenu(false);
-    const newExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-    onOptimisticUpdate?.(file.id, { expires_at: newExpiresAt });
-    try {
-      await fetch(`/api/files/${file.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "extend" }),
-      });
-    } catch {
-      onRefresh();
-    }
-  };
-
-  const handleToggleAutoDelete = async () => {
-    setShowMenu(false);
-    const newExpiresAt = file.expires_at ? null : new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-    onOptimisticUpdate?.(file.id, { expires_at: newExpiresAt });
-    try {
-      await fetch(`/api/files/${file.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "toggle_auto_delete" }),
-      });
-    } catch {
-      onRefresh();
-    }
-  };
+export function FileRow({ file, selected, onToggleSelect, selectionMode, ...actions }: ItemProps) {
+  const type = fileTypeInfo(file);
+  const isLink = isLinkItem(file);
+  const url = linkUrlOf(file);
+  const menu = useFileMenu(file, actions);
+  const domain = isLink ? getLinkPlatformInfo(url).domain : "";
 
   return (
-    <>
-      <div
-        className={`group relative bg-white rounded-[20px] transition-all duration-300 flex flex-col justify-between overflow-hidden ${
-          isSelected
-            ? "border-2 border-[#087443] ring-2 ring-[#087443]/30 shadow-md -translate-y-1"
-            : "border border-[#D5EADF] shadow-soft hover:shadow-[0_12px_28px_rgba(8,116,67,0.12)] hover:-translate-y-1"
-        } ${showMenu ? "z-30" : ""}`}
-      >
-        {/* Critical Expiration Accent: 3px red left bar if < 6 hours */}
-        {isUrgent && (
-          <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-[#D92D3A] z-20"></div>
+    <li
+      className={cn(
+        "group relative flex items-center gap-2 py-2.5 pl-2 pr-2 sm:gap-3 sm:py-3 sm:pl-3 sm:pr-3 transition-colors",
+        selected ? "bg-brand-subtle" : "[@media(hover:hover)]:hover:bg-surface-muted/70"
+      )}
+    >
+      <SelectBox
+        file={file}
+        selected={selected}
+        onToggle={onToggleSelect}
+        className={cn("max-sm:hidden", !selectionMode && !selected && "sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100")}
+      />
+      <Thumb file={file} />
+      <div className="min-w-0 flex-1 pl-1">
+        {isLink ? (
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="block truncate text-[15px] font-semibold leading-snug outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline"
+            title={file.display_name}
+          >
+            {file.display_name}
+            <span className="sr-only"> (membuka tab baru)</span>
+          </a>
+        ) : (
+          <button
+            type="button"
+            onClick={() => actions.onPreview(file)}
+            className="block max-w-full truncate text-left text-[15px] font-semibold leading-snug outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline"
+            title={file.display_name}
+          >
+            {file.display_name}
+          </button>
         )}
+        <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground tabular">
+          <span className={cn("shrink-0 rounded px-1.5 py-px text-[11px] font-semibold", type.subtle, type.text)}>{type.label}</span>
+          <span className="truncate">{isLink ? domain : formatBytes(file.size_bytes)}</span>
+          <span aria-hidden className="sm:hidden">·</span>
+          <ExpiryLabel expiresAt={file.expires_at} className="sm:hidden" />
+        </p>
+      </div>
 
-        <div>
-          {/* Top Panel (112px) Color-Coded by File Type with Smart Document Preview */}
-          <div className={`h-28 w-full ${style.bg} relative flex items-center justify-center overflow-hidden`}>
-            {/* Multi-Select Checkbox (Top Left) */}
-            {onToggleSelect && (
-              <div className="absolute top-2.5 left-2.5 z-20">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleSelect(file.id);
-                  }}
-                  className={`w-7 h-7 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
-                    isSelected
-                      ? "bg-[#087443] text-white shadow-sm ring-2 ring-white scale-105"
-                      : "bg-white/80 backdrop-blur-xs text-transparent hover:text-[#587063] hover:bg-white border border-[#10241B]/20"
-                  }`}
-                  title={isSelected ? "Batal pilih" : "Pilih file"}
-                  aria-label="Pilih file"
-                >
-                  <Check className={`w-4 h-4 stroke-[3] ${isSelected ? "text-white" : "opacity-0 group-hover:opacity-60"}`} />
-                </button>
-              </div>
-            )}
+      <ExpiryLabel expiresAt={file.expires_at} className="relative z-10 w-24 justify-end text-[13px] max-sm:hidden" />
 
-            {isLink ? (
-              /* Tactile Cloud/Web Link Card */
-              <div
-                onClick={() => handleOpenLink()}
-                className="relative w-full h-full flex items-center justify-center cursor-pointer select-none p-3 group/link"
-              >
-                <div className="w-32 h-[76px] rounded-2xl bg-white border-2 border-[#10241B] shadow-[3px_3px_0px_#10241B] p-2 flex flex-col justify-between group-hover/link:-translate-y-1 transition-all duration-200">
-                  <div className="flex items-center justify-between">
-                    <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded-md ${platformInfo?.badgeBg} ${platformInfo?.badgeText} tracking-tight`}>
-                      {platformInfo?.label}
-                    </span>
-                    <ExternalLink className="w-3 h-3 text-[#587063] group-hover/link:text-[#087443]" />
-                  </div>
-                  <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#10241B] truncate">
-                    <Link2 className="w-3.5 h-3.5 shrink-0 text-[#087443]" />
-                    <span className="truncate">{platformInfo?.domain || "Link Tugas"}</span>
-                  </div>
-                </div>
-              </div>
-            ) : isImage && !imageError ? (
-              /* Real Image Thumbnail with Zoom and Vignette */
-              <div
-                className="w-full h-full relative overflow-hidden cursor-pointer"
-                onClick={() => onPreview(file)}
-              >
-                <img
-                  src={`/api/files/${file.id}/preview`}
-                  alt={file.display_name}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  onError={() => setImageError(true)}
-                  loading="lazy"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none" />
-                <div className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-md bg-black/60 backdrop-blur-xs text-white text-[10px] font-bold font-mono tracking-wider flex items-center gap-1">
-                  <ImageIcon className="w-3 h-3 text-[#FFE45C]" />
-                  <span>FOTO</span>
-                </div>
-              </div>
-            ) : (
-              /* Tactile Paper Document Sheet for PDF, DOCX, XLSX, etc. */
-              <div
-                onClick={() => onPreview(file)}
-                className="relative w-full h-full flex items-center justify-center cursor-pointer select-none p-3"
-              >
-                <div className="paper-sheet w-24 h-[76px] rounded-md p-1.5 flex flex-col justify-between group-hover:-translate-y-1 group-hover:rotate-1 transition-all duration-300">
-                  {/* Folded dog-ear corner */}
-                  <div className="dog-ear-corner" />
-
-                  {/* Header Ribbon with format badge */}
-                  <div className="flex items-center justify-between">
-                    <span
-                      className="text-[9px] font-extrabold px-1.5 py-0.2 rounded text-white uppercase tracking-wider"
-                      style={{ backgroundColor: style.color }}
-                    >
-                      {file.ext}
-                    </span>
-                    <span className="text-[8px] text-[#587063] font-mono mr-2">
-                      {cleanExt === "pdf" ? "PDF" : cleanExt.includes("doc") ? "WORD" : "DOC"}
-                    </span>
-                  </div>
-
-                  {/* Skeleton paragraph lines */}
-                  <div className="space-y-1 my-0.5">
-                    <div className="h-1 w-3/4 rounded-full bg-[#10241B]/15"></div>
-                    <div className="h-1 w-full rounded-full bg-[#10241B]/10"></div>
-                    <div className="h-1 w-5/6 rounded-full bg-[#10241B]/10"></div>
-                  </div>
-
-                  {/* Bottom mini status */}
-                  <div className="flex items-center justify-between text-[8px] text-[#587063] font-medium border-t border-[#D5EADF]/60 pt-0.5">
-                    <span className="truncate max-w-[55px] font-mono">{formatBytes(file.size_bytes)}</span>
-                    <div style={{ color: style.color }}>
-                      {cleanExt === "pdf" ? (
-                        <FileText className="w-2.5 h-2.5" />
-                      ) : (
-                        <Printer className="w-2.5 h-2.5" />
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Menu ⋮ Button (36x36px) */}
-            <div className="absolute top-2.5 right-2.5 z-20">
-              <button
-                type="button"
-                onClick={() => setShowMenu(!showMenu)}
-                className="w-9 h-9 rounded-full bg-white/90 backdrop-blur-md text-[#587063] hover:text-[#10241B] hover:bg-white flex items-center justify-center shadow-sm transition-all cursor-pointer"
-                title="Opsi File"
-                aria-label="Opsi File"
-              >
-                <MoreVertical className="w-4 h-4" />
-              </button>
-
-              {showMenu && (
-                <>
-                  {/* Invisible backdrop to dismiss dropdown on click outside */}
-                  <div
-                    className="fixed inset-0 z-20 cursor-default"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setShowMenu(false);
-                    }}
-                  />
-                  <div className="absolute right-0 top-10 z-30 w-52 rounded-2xl bg-white border border-[#D5EADF] shadow-xl py-1.5 text-xs text-[#10241B] animate-in fade-in">
-                    {isLink ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowMenu(false);
-                            handleOpenLink();
-                          }}
-                          className="w-full text-left px-3.5 py-2 hover:bg-[#E3F8EC] flex items-center gap-2 font-medium cursor-pointer"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5 text-blue-600" />
-                          <span>Buka di Tab Baru</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            setShowMenu(false);
-                            handleCopyLink(e);
-                          }}
-                          className="w-full text-left px-3.5 py-2 hover:bg-[#E3F8EC] flex items-center gap-2 font-medium cursor-pointer"
-                        >
-                          <Copy className="w-3.5 h-3.5 text-[#587063]" />
-                          <span>Salin URL Tautan</span>
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowMenu(false);
-                            setShowReplaceModal(true);
-                          }}
-                          className="w-full text-left px-3.5 py-2 hover:bg-[#E3F8EC] flex items-center gap-2 font-medium cursor-pointer"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5 text-blue-600" />
-                          <span>Ganti File (Update)</span>
-                        </button>
-
-                        {/* Contextual iLovePDF Conversion Shortcuts */}
-                        {["docx", "doc"].includes(cleanExt) && (
-                          <a
-                            href="https://www.ilovepdf.com/id/word-ke-pdf"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={() => setShowMenu(false)}
-                            className="w-full text-left px-3.5 py-2 hover:bg-[#E3F8EC] flex items-center justify-between font-medium cursor-pointer text-[#1D4ED8]"
-                            title="Konversi dokumen Word ini ke PDF via iLovePDF"
-                          >
-                            <span className="flex items-center gap-2">
-                              <RefreshCw className="w-3.5 h-3.5" />
-                              <span>Ubah ke PDF (iLovePDF)</span>
-                            </span>
-                            <ExternalLink className="w-3 h-3 text-[#8AA095]" />
-                          </a>
-                        )}
-
-                        {cleanExt === "pdf" && (
-                          <a
-                            href="https://www.ilovepdf.com/id/pdf-ke-word"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={() => setShowMenu(false)}
-                            className="w-full text-left px-3.5 py-2 hover:bg-[#E3F8EC] flex items-center justify-between font-medium cursor-pointer text-[#1D4ED8]"
-                            title="Ekstrak PDF ini kembali ke Word via iLovePDF"
-                          >
-                            <span className="flex items-center gap-2">
-                              <RefreshCw className="w-3.5 h-3.5" />
-                              <span>Ubah ke Word (iLovePDF)</span>
-                            </span>
-                            <ExternalLink className="w-3 h-3 text-[#8AA095]" />
-                          </a>
-                        )}
-
-                        {["jpg", "jpeg", "png", "heic", "webp"].includes(cleanExt) && (
-                          <a
-                            href="https://www.ilovepdf.com/id/jpg-ke-pdf"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={() => setShowMenu(false)}
-                            className="w-full text-left px-3.5 py-2 hover:bg-[#E3F8EC] flex items-center justify-between font-medium cursor-pointer text-[#B45309]"
-                            title="Ubah gambar ini menjadi PDF via iLovePDF"
-                          >
-                            <span className="flex items-center gap-2">
-                              <RefreshCw className="w-3.5 h-3.5" />
-                              <span>Ubah ke PDF (iLovePDF)</span>
-                            </span>
-                            <ExternalLink className="w-3 h-3 text-[#8AA095]" />
-                          </a>
-                        )}
-
-                        {["pptx", "ppt"].includes(cleanExt) && (
-                          <a
-                            href="https://www.ilovepdf.com/id/powerpoint-ke-pdf"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={() => setShowMenu(false)}
-                            className="w-full text-left px-3.5 py-2 hover:bg-[#E3F8EC] flex items-center justify-between font-medium cursor-pointer text-[#A4510A]"
-                            title="Konversi slide PowerPoint ini ke PDF via iLovePDF"
-                          >
-                            <span className="flex items-center gap-2">
-                              <RefreshCw className="w-3.5 h-3.5" />
-                              <span>Ubah ke PDF (iLovePDF)</span>
-                            </span>
-                            <ExternalLink className="w-3 h-3 text-[#8AA095]" />
-                          </a>
-                        )}
-
-                        {["xlsx", "xls"].includes(cleanExt) && (
-                          <a
-                            href="https://www.ilovepdf.com/id/excel-ke-pdf"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={() => setShowMenu(false)}
-                            className="w-full text-left px-3.5 py-2 hover:bg-[#E3F8EC] flex items-center justify-between font-medium cursor-pointer text-[#087443]"
-                            title="Konversi tabel Excel ini ke PDF via iLovePDF"
-                          >
-                            <span className="flex items-center gap-2">
-                              <RefreshCw className="w-3.5 h-3.5" />
-                              <span>Ubah ke PDF (iLovePDF)</span>
-                            </span>
-                            <ExternalLink className="w-3 h-3 text-[#8AA095]" />
-                          </a>
-                        )}
-                      </>
-                    )}
-
-                    {file.expires_at && (
-                      <button
-                        type="button"
-                        onClick={handleExtend}
-                        className="w-full text-left px-3.5 py-2 hover:bg-[#E3F8EC] flex items-center gap-2 text-[#087443] font-semibold cursor-pointer"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Perpanjang 24 Jam</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={handleToggleAutoDelete}
-                      className="w-full text-left px-3.5 py-2 hover:bg-[#E3F8EC] flex items-center gap-2 cursor-pointer"
-                    >
-                      <Clock className="w-3.5 h-3.5 text-[#587063]" />
-                      <span>{file.expires_at ? "Matikan Hapus Otomatis" : "Aktifkan Hapus 24 Jam"}</span>
-                    </button>
-
-                    <div className="h-px bg-[#D5EADF] my-1" />
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowMenu(false);
-                        onDelete(file);
-                      }}
-                      className="w-full text-left px-3.5 py-2 hover:bg-[#FFEAEC] text-[#D92D3A] font-semibold flex items-center gap-2 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Hapus File</span>
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Content Info */}
-          <div className="p-5 pb-3 text-left">
-            {/* File Name (max 2 lines) */}
-            <h3
-              onClick={() => (isLink ? handleOpenLink() : onPreview(file))}
-              className="font-display font-bold text-base text-[#10241B] line-clamp-2 leading-snug group-hover:text-[#087443] transition-colors min-h-[44px] cursor-pointer"
-              title={file.display_name}
+      <div className="relative z-10 flex shrink-0 items-center gap-1">
+        {isLink ? (
+          <ButtonLink href={url} external variant="secondary" size="sm" icon={<ExternalLink aria-hidden />} className="max-sm:hidden">
+            Buka
+          </ButtonLink>
+        ) : (
+          <>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => actions.onPrint(file)}
+              icon={<Printer aria-hidden />}
+              className="max-sm:hidden"
+              disabled={kindOf(file) === "archive"}
+              title={kindOf(file) === "archive" ? "ZIP tidak bisa dicetak langsung" : `Cetak ${file.display_name}`}
             >
-              {file.display_name}
-            </h3>
+              Cetak
+            </Button>
+            <ButtonLink
+              href={`/api/files/${file.id}/download`}
+              variant="ghost"
+              size="sm"
+              aria-label={`Unduh ${file.display_name}`}
+              title="Unduh"
+              className="w-8 px-0 text-muted-foreground max-md:hidden"
+              icon={<Download aria-hidden />}
+            />
+          </>
+        )}
+        <Menu
+          items={menu}
+          trigger={(p) => (
+            <IconButton {...p} label={`Aksi lain untuk ${file.display_name}`} size="md" className="sm:size-8">
+              <MoreHorizontal />
+            </IconButton>
+          )}
+        />
+      </div>
+    </li>
+  );
+}
 
-            {/* Meta row: Badge + Size or Domain */}
-            <div className="flex items-center gap-2 mt-2">
-              <span className={`text-[11px] font-bold px-2 py-0.5 rounded-[8px] uppercase tracking-wider ${style.badgeBg}`}>
-                {isLink ? (platformInfo?.label || "TAUTAN") : file.ext}
-              </span>
-              <span className="text-[#587063] text-xs font-medium truncate max-w-[170px]" title={isLink ? (platformInfo?.domain || linkUrl) : formatBytes(file.size_bytes)}>
-                • {isLink ? (platformInfo?.domain || "Tautan Web") : formatBytes(file.size_bytes)}
-              </span>
-            </div>
+/* ------------------------------------------------------------------ */
+/* Grid card */
 
-            {/* Countdown pill with exact design token colors */}
-            <div className="mt-3.5">
-              {!file.expires_at ? (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EDF3EF] text-[#587063] text-xs font-semibold">
-                  <Pin className="w-3.5 h-3.5" />
-                  <span>Disimpan terus</span>
-                </div>
-              ) : countdown.isUrgent ? (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFEAEC] text-[#D92D3A] text-xs font-bold border border-[#D92D3A]/30 shadow-xs">
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#D92D3A] opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-[#D92D3A]"></span>
-                  </span>
-                  <span>{countdown.text}</span>
-                </div>
-              ) : countdown.isWarning ? (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF4B8] text-[#10241B] text-xs font-semibold border border-[#FFE45C]">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>{countdown.text}</span>
-                </div>
-              ) : (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E3F8EC] text-[#087443] text-xs font-semibold border border-[#D5EADF]">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>{countdown.text}</span>
-                </div>
-              )}
-            </div>
+export function FileCard({ file, selected, onToggleSelect, selectionMode, ...actions }: ItemProps) {
+  const type = fileTypeInfo(file);
+  const isLink = isLinkItem(file);
+  const url = linkUrlOf(file);
+  const menu = useFileMenu(file, actions);
+
+  return (
+    <article
+      className={cn(
+        "group relative flex flex-col overflow-hidden rounded-xl border bg-surface transition-[border-color,box-shadow] duration-150",
+        selected ? "border-primary-strong ring-2 ring-primary/30" : "border-border [@media(hover:hover)]:hover:shadow-md"
+      )}
+    >
+      <div className={cn("relative aspect-[16/10] w-full", type.subtle)}>
+        {isImageExt(file.ext) ? (
+          <Thumb file={file} size="lg" />
+        ) : (
+          <div className={cn("flex size-full flex-col items-center justify-center gap-2", type.text)}>
+            <type.Icon className="size-10" aria-hidden />
+            <span className="text-xs font-bold tracking-wide">{type.label}</span>
           </div>
+        )}
+        <div className="absolute inset-x-2 top-2 flex items-start justify-between">
+          <SelectBox
+            file={file}
+            selected={selected}
+            onToggle={onToggleSelect}
+            className={cn(
+              "rounded-md bg-surface/90 backdrop-blur max-sm:hidden",
+              !selectionMode && !selected && "sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100"
+            )}
+          />
+          <Menu
+            items={menu}
+            trigger={(p) => (
+              <IconButton {...p} label={`Aksi lain untuk ${file.display_name}`} size="sm" variant="secondary" className="relative z-10 ml-auto">
+                <MoreHorizontal />
+              </IconButton>
+            )}
+          />
         </div>
+      </div>
 
-        {/* Action Buttons: Lihat & Cetak + Unduh (Files) OR Buka Link + Salin (Links) */}
-        <div className="p-5 pt-2 flex items-center gap-2.5">
+      <div className="flex flex-1 flex-col p-3.5">
+        {isLink ? (
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="line-clamp-2 text-[15px] font-semibold leading-snug outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline"
+            title={file.display_name}
+          >
+            {file.display_name}
+          </a>
+        ) : (
+          <button
+            type="button"
+            onClick={() => actions.onPreview(file)}
+            className="line-clamp-2 text-left text-[15px] font-semibold leading-snug outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline"
+            title={file.display_name}
+          >
+            {file.display_name}
+          </button>
+        )}
+        <div className="mt-1.5 flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
+          <span className="truncate tabular">{isLink ? getLinkPlatformInfo(url).domain : formatBytes(file.size_bytes)}</span>
+          <ExpiryLabel expiresAt={file.expires_at} />
+        </div>
+        <div className="relative z-10 mt-3.5 flex gap-2">
           {isLink ? (
-            <>
-              <button
-                type="button"
-                onClick={handleOpenLink}
-                className="flex-1 py-2.5 px-4 rounded-[14px] bg-[#087443] hover:bg-[#065b34] text-white font-display text-sm font-bold flex items-center justify-center gap-2 shadow-sm hover:shadow-md btn-tactile transition-all cursor-pointer"
-                title="Buka link di tab baru"
-              >
-                <ExternalLink className="w-4 h-4" />
-                <span>Buka link</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                className="w-11 h-11 shrink-0 rounded-[14px] bg-[#F4FBF7] hover:bg-[#E3F8EC] border border-[#D5EADF] hover:border-[#19C37D] text-[#10241B] flex items-center justify-center btn-tactile transition-colors cursor-pointer"
-                title={copiedLink ? "Link tersalin!" : "Salin URL"}
-                aria-label="Salin URL"
-              >
-                {copiedLink ? <Check className="w-4 h-4 text-[#087443]" /> : <Copy className="w-4 h-4 text-[#587063]" />}
-              </button>
-            </>
+            <ButtonLink href={url} external variant="secondary" size="md" className="flex-1" icon={<ExternalLink aria-hidden />}>
+              Buka tautan
+            </ButtonLink>
           ) : (
             <>
-              <button
-                type="button"
-                onClick={() => onPreview(file)}
-                className="flex-1 py-2.5 px-4 rounded-[14px] bg-[#087443] hover:bg-[#065b34] text-white font-display text-sm font-bold flex items-center justify-center gap-2 shadow-sm hover:shadow-md btn-tactile transition-all cursor-pointer"
+              <Button
+                variant="primary"
+                size="md"
+                className="flex-1"
+                onClick={() => actions.onPrint(file)}
+                icon={<Printer aria-hidden />}
+                disabled={kindOf(file) === "archive"}
               >
-                <Printer className="w-4 h-4" />
-                <span>Lihat & cetak</span>
-              </button>
-
-              <a
+                Cetak
+              </Button>
+              <ButtonLink
                 href={`/api/files/${file.id}/download`}
-                className="w-11 h-11 shrink-0 rounded-[14px] bg-[#F4FBF7] hover:bg-[#E3F8EC] border border-[#D5EADF] hover:border-[#19C37D] text-[#10241B] flex items-center justify-center btn-tactile transition-colors cursor-pointer"
-                title="Unduh file"
-                aria-label="Unduh file"
-              >
-                <Download className="w-4 h-4" />
-              </a>
+                variant="secondary"
+                size="md"
+                aria-label={`Unduh ${file.display_name}`}
+                title="Unduh"
+                className="w-10 px-0"
+                icon={<Download aria-hidden />}
+              />
             </>
           )}
         </div>
       </div>
-
-      {/* Replace File Modal */}
-      {showReplaceModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#10241B]/60 backdrop-blur-sm animate-in fade-in">
-          <div className="relative w-full max-w-lg rounded-[28px] bg-white p-6 sm:p-8 shadow-2xl border border-[#D5EADF] flex flex-col gap-4 text-left">
-            <button
-              type="button"
-              onClick={() => setShowReplaceModal(false)}
-              className="absolute top-5 right-5 p-2 rounded-xl text-[#587063] hover:text-[#10241B] hover:bg-[#E3F8EC] transition cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div>
-              <h3 className="font-display text-xl font-bold text-[#10241B]">Ganti File Dokumen</h3>
-              <p className="text-xs text-[#587063] mt-1 leading-relaxed">
-                Mengganti isi file <b>{file.display_name}</b> secara atomik. Timer 24 jam akan di-reset dan pratinjau diperbarui.
-              </p>
-            </div>
-
-            <Dropzone
-              replaceFileId={file.id}
-              onUploadSuccess={() => {
-                setShowReplaceModal(false);
-                onRefresh();
-              }}
-            />
-          </div>
-        </div>
-      )}
-    </>
+    </article>
   );
 }

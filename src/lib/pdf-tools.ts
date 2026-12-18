@@ -1,530 +1,390 @@
 /**
- * Configuration and metadata for PDF conversion and document tools.
- * Supports both iLovePDF and PDF24 Tools (Indonesian edition).
+ * Document tools hub data. Each entry is one *task* (e.g. "Gabungkan PDF"), with a link
+ * for every provider that offers it. The first provider listed is the default.
+ * All tools open on the provider's own site (iLovePDF / PDF24 Tools).
  */
 
-export type PdfToolProvider = "ilovepdf" | "pdf24";
-export type PdfToolCategory = "convert_to" | "convert_from" | "organize" | "security_edit";
+import type { FileKindKey } from "@/lib/file-types";
 
-export interface PdfToolItem {
+export type PdfToolProvider = "ilovepdf" | "pdf24";
+export type ToolCategory = "to_pdf" | "from_pdf" | "organize" | "edit" | "security";
+
+export interface ToolTask {
   id: string;
   title: string;
   description: string;
-  url: string;
-  formatFrom: string;
-  formatTo: string;
-  isPopular?: boolean;
-  accentColor: string;
-  badgeBg: string;
-  badgeText: string;
-  provider: PdfToolProvider;
-  category?: PdfToolCategory;
+  category: ToolCategory;
+  /** File kinds this tool accepts — used for "tools for this file" filtering. */
+  input: FileKindKey[];
+  popular?: boolean;
+  /** Extra search words (Indonesian + English aliases). */
+  keywords: string[];
+  providers: Partial<Record<PdfToolProvider, string>>;
 }
 
-// -------------------------------------------------------------
-// 1. ILOVEPDF TOOLS (Fast Office & Daily Conversions)
-// -------------------------------------------------------------
+export const PROVIDER_LABEL: Record<PdfToolProvider, string> = {
+  ilovepdf: "iLovePDF",
+  pdf24: "PDF24",
+};
 
-export const CONVERT_TO_PDF_TOOLS: PdfToolItem[] = [
-  {
-    id: "word-to-pdf",
-    title: "WORD to PDF",
-    description: "Ubah dokumen Word (.docx, .doc) ke PDF agar format & nomor halaman tidak berantakan.",
-    url: "https://www.ilovepdf.com/id/word-ke-pdf",
-    formatFrom: "DOCX",
-    formatTo: "PDF",
-    isPopular: true,
-    accentColor: "#3B82F6",
-    badgeBg: "bg-[#E4EEFF]",
-    badgeText: "text-[#1D4ED8]",
-    provider: "ilovepdf",
-    category: "convert_to",
-  },
-  {
-    id: "jpg-to-pdf",
-    title: "JPG to PDF",
-    description: "Gabungkan foto tugas atau hasil scan kamera smartphone menjadi 1 berkas PDF rapi.",
-    url: "https://www.ilovepdf.com/id/jpg-ke-pdf",
-    formatFrom: "JPG",
-    formatTo: "PDF",
-    isPopular: true,
-    accentColor: "#F59E0B",
-    badgeBg: "bg-[#FEF3C7]",
-    badgeText: "text-[#B45309]",
-    provider: "ilovepdf",
-    category: "convert_to",
-  },
-  {
-    id: "powerpoint-to-pdf",
-    title: "POWERPOINT to PDF",
-    description: "Ubah slide presentasi (.pptx, .ppt) menjadi dokumen PDF siap cetak per halaman.",
-    url: "https://www.ilovepdf.com/id/powerpoint-ke-pdf",
-    formatFrom: "PPTX",
-    formatTo: "PDF",
-    accentColor: "#FF9A3D",
-    badgeBg: "bg-[#FFEFDD]",
-    badgeText: "text-[#A4510A]",
-    provider: "ilovepdf",
-    category: "convert_to",
-  },
-  {
-    id: "excel-to-pdf",
-    title: "EXCEL to PDF",
-    description: "Konversi spreadsheet Excel (.xlsx, .xls) ke tabel PDF yang pas dicetak di kertas.",
-    url: "https://www.ilovepdf.com/id/excel-ke-pdf",
-    formatFrom: "XLSX",
-    formatTo: "PDF",
-    accentColor: "#10B981",
-    badgeBg: "bg-[#E3F8EC]",
-    badgeText: "text-[#087443]",
-    provider: "ilovepdf",
-    category: "convert_to",
-  },
-  {
-    id: "html-to-pdf",
-    title: "HTML to PDF",
-    description: "Simpan halaman web atau artikel internet langsung ke dokumen format PDF.",
-    url: "https://www.ilovepdf.com/id/html-ke-pdf",
-    formatFrom: "HTML",
-    formatTo: "PDF",
-    accentColor: "#EAB308",
-    badgeBg: "bg-[#FEF9C3]",
-    badgeText: "text-[#854D0E]",
-    provider: "ilovepdf",
-    category: "convert_to",
-  },
-];
+export const PROVIDER_HOME: Record<PdfToolProvider, string> = {
+  ilovepdf: "https://www.ilovepdf.com/id",
+  pdf24: "https://tools.pdf24.org/id/",
+};
 
-export const CONVERT_FROM_PDF_TOOLS: PdfToolItem[] = [
-  {
-    id: "pdf-to-word",
-    title: "PDF to WORD",
-    description: "Ekstrak teks dan tabel dari PDF kembali ke format Word (.docx) untuk diedit jika ada typo.",
-    url: "https://www.ilovepdf.com/id/pdf-ke-word",
-    formatFrom: "PDF",
-    formatTo: "DOCX",
-    isPopular: true,
-    accentColor: "#3B82F6",
-    badgeBg: "bg-[#E4EEFF]",
-    badgeText: "text-[#1D4ED8]",
-    provider: "ilovepdf",
-    category: "convert_from",
-  },
-  {
-    id: "pdf-to-jpg",
-    title: "PDF to JPG",
-    description: "Ekstrak setiap halaman dokumen PDF menjadi gambar JPEG berkualitas tinggi.",
-    url: "https://www.ilovepdf.com/id/pdf-ke-jpg",
-    formatFrom: "PDF",
-    formatTo: "JPG",
-    accentColor: "#F59E0B",
-    badgeBg: "bg-[#FEF3C7]",
-    badgeText: "text-[#B45309]",
-    provider: "ilovepdf",
-    category: "convert_from",
-  },
-  {
-    id: "pdf-to-powerpoint",
-    title: "PDF to POWERPOINT",
-    description: "Ubah kembali file PDF presentasi ke dalam slide PowerPoint (.pptx).",
-    url: "https://www.ilovepdf.com/id/pdf-ke-powerpoint",
-    formatFrom: "PDF",
-    formatTo: "PPTX",
-    accentColor: "#FF9A3D",
-    badgeBg: "bg-[#FFEFDD]",
-    badgeText: "text-[#A4510A]",
-    provider: "ilovepdf",
-    category: "convert_from",
-  },
-  {
-    id: "pdf-to-excel",
-    title: "PDF to EXCEL",
-    description: "Tarik data tabel dari file PDF langsung ke lembar kerja Excel dalam hitungan detik.",
-    url: "https://www.ilovepdf.com/id/pdf-ke-excel",
-    formatFrom: "PDF",
-    formatTo: "XLSX",
-    accentColor: "#10B981",
-    badgeBg: "bg-[#E3F8EC]",
-    badgeText: "text-[#087443]",
-    provider: "ilovepdf",
-    category: "convert_from",
-  },
-  {
-    id: "pdf-to-pdfa",
-    title: "PDF to PDF/A",
-    description: "Ubah dokumen PDF biasa ke standar PDF/A untuk pengarsipan jangka panjang & skripsi.",
-    url: "https://www.ilovepdf.com/id/pdf-ke-pdfa",
-    formatFrom: "PDF",
-    formatTo: "PDF/A",
-    accentColor: "#6366F1",
-    badgeBg: "bg-[#EEF2FF]",
-    badgeText: "text-[#4338CA]",
-    provider: "ilovepdf",
-    category: "convert_from",
-  },
-];
+export const CATEGORY_LABEL: Record<ToolCategory, string> = {
+  to_pdf: "Ubah ke PDF",
+  from_pdf: "Ubah dari PDF",
+  organize: "Atur halaman",
+  edit: "Rapikan & edit",
+  security: "Keamanan",
+};
 
-export const EXTRA_PDF_TOOLS: PdfToolItem[] = [
-  {
-    id: "merge-pdf",
-    title: "Gabungkan PDF",
-    description: "Gabungkan beberapa file PDF terpisah menjadi 1 file lengkap berurutan.",
-    url: "https://www.ilovepdf.com/id/menggabungkan-pdf",
-    formatFrom: "PDFs",
-    formatTo: "PDF",
-    isPopular: true,
-    accentColor: "#EF4444",
-    badgeBg: "bg-[#FEE2E2]",
-    badgeText: "text-[#B91C1C]",
-    provider: "ilovepdf",
-    category: "organize",
-  },
-  {
-    id: "compress-pdf",
-    title: "Kompres PDF",
-    description: "Kecilkan ukuran file PDF agar hemat kuota dan mudah diunggah/dikirim.",
-    url: "https://www.ilovepdf.com/id/kompres-pdf",
-    formatFrom: "PDF",
-    formatTo: "PDF",
-    isPopular: true,
-    accentColor: "#10B981",
-    badgeBg: "bg-[#E3F8EC]",
-    badgeText: "text-[#087443]",
-    provider: "ilovepdf",
-    category: "security_edit",
-  },
-];
+const I = "https://www.ilovepdf.com/id/";
+const P = "https://tools.pdf24.org/id/";
 
-// -------------------------------------------------------------
-// 2. PDF24 TOOLS (100% Free Swiss-Army Utility Suite)
-// -------------------------------------------------------------
-
-export const PDF24_TOOLS: PdfToolItem[] = [
+export const TOOL_TASKS: ToolTask[] = [
+  // ---- Ubah ke PDF
   {
-    id: "pdf24-gabung-pdf",
-    title: "Gabungkan PDF",
-    description: "Gabungkan beberapa file PDF menjadi satu dokumen utuh secara gratis tanpa batasan berkas.",
-    url: "https://tools.pdf24.org/id/gabung-pdf",
-    formatFrom: "PDFs",
-    formatTo: "PDF",
-    isPopular: true,
-    accentColor: "#EF4444",
-    badgeBg: "bg-[#FEE2E2]",
-    badgeText: "text-[#B91C1C]",
-    provider: "pdf24",
-    category: "organize",
+    id: "word-ke-pdf",
+    title: "Word ke PDF",
+    description: "Kunci tata letak dokumen supaya tidak bergeser saat dibuka di komputer lain.",
+    category: "to_pdf",
+    input: ["doc"],
+    popular: true,
+    keywords: ["docx", "doc", "word", "convert", "konversi", "ubah"],
+    providers: { ilovepdf: `${I}word-ke-pdf`, pdf24: `${P}konverter-pdf` },
   },
   {
-    id: "pdf24-pisahkan-pdf",
-    title: "Pisahkan PDF",
-    description: "Pisahkan file PDF menjadi dokumen terpisah per halaman atau rentang nomor halaman.",
-    url: "https://tools.pdf24.org/id/pisahkan-pdf",
-    formatFrom: "PDF",
-    formatTo: "PDFs",
-    isPopular: true,
-    accentColor: "#F59E0B",
-    badgeBg: "bg-[#FEF3C7]",
-    badgeText: "text-[#B45309]",
-    provider: "pdf24",
-    category: "organize",
+    id: "foto-ke-pdf",
+    title: "Foto ke PDF",
+    description: "Satukan foto atau hasil jepretan halaman tugas menjadi satu PDF berurutan.",
+    category: "to_pdf",
+    input: ["image"],
+    popular: true,
+    keywords: ["jpg", "jpeg", "png", "gambar", "image", "scan", "kamera", "foto"],
+    providers: { ilovepdf: `${I}jpg-ke-pdf`, pdf24: `${P}gambar-ke-pdf` },
   },
   {
-    id: "pdf24-kompres-pdf",
-    title: "Kompres PDF",
-    description: "Kecilkan ukuran file PDF tanpa mengurangi kualitas teks agar pas diunggah di portal kampus.",
-    url: "https://tools.pdf24.org/id/kompres-pdf",
-    formatFrom: "PDF",
-    formatTo: "PDF",
-    isPopular: true,
-    accentColor: "#10B981",
-    badgeBg: "bg-[#E3F8EC]",
-    badgeText: "text-[#087443]",
-    provider: "pdf24",
-    category: "security_edit",
+    id: "ppt-ke-pdf",
+    title: "PowerPoint ke PDF",
+    description: "Ubah slide presentasi menjadi PDF siap cetak, satu slide per halaman.",
+    category: "to_pdf",
+    input: ["slide"],
+    keywords: ["pptx", "ppt", "powerpoint", "slide", "presentasi"],
+    providers: { ilovepdf: `${I}powerpoint-ke-pdf`, pdf24: `${P}konverter-pdf` },
   },
   {
-    id: "pdf24-edit-pdf",
-    title: "Sunting PDF",
-    description: "Tambahkan teks, catatan, gambar, atau coretan langsung ke lembar file PDF tugas.",
-    url: "https://tools.pdf24.org/id/edit-pdf",
-    formatFrom: "PDF",
-    formatTo: "PDF",
-    isPopular: true,
-    accentColor: "#3B82F6",
-    badgeBg: "bg-[#E4EEFF]",
-    badgeText: "text-[#1D4ED8]",
-    provider: "pdf24",
-    category: "security_edit",
+    id: "excel-ke-pdf",
+    title: "Excel ke PDF",
+    description: "Ubah tabel Excel menjadi PDF yang pas di kertas.",
+    category: "to_pdf",
+    input: ["sheet"],
+    keywords: ["xlsx", "xls", "excel", "tabel", "spreadsheet"],
+    providers: { ilovepdf: `${I}excel-ke-pdf`, pdf24: `${P}konverter-pdf` },
   },
   {
-    id: "pdf24-tanda-tangani-pdf",
-    title: "Tanda tangani PDF",
-    description: "Bubuhkan tanda tangan digital atau paraf pada lembar persetujuan skripsi & formulir PDF.",
-    url: "https://tools.pdf24.org/id/tanda-tangani-pdf",
-    formatFrom: "PDF",
-    formatTo: "PDF",
-    accentColor: "#6366F1",
-    badgeBg: "bg-[#EEF2FF]",
-    badgeText: "text-[#4338CA]",
-    provider: "pdf24",
-    category: "security_edit",
-  },
-  {
-    id: "pdf24-konverter-pdf",
-    title: "Konverter PDF",
-    description: "Konversi file Word, Excel, PowerPoint, atau dokumen teks lain ke PDF atau sebaliknya.",
-    url: "https://tools.pdf24.org/id/konverter-pdf",
-    formatFrom: "DOC/XLS",
-    formatTo: "PDF",
-    isPopular: true,
-    accentColor: "#087443",
-    badgeBg: "bg-[#E3F8EC]",
-    badgeText: "text-[#087443]",
-    provider: "pdf24",
-    category: "convert_to",
-  },
-  {
-    id: "pdf24-gambar-ke-pdf",
-    title: "Gambar ke PDF",
-    description: "Ubah foto JPG, PNG, atau gambar kamera smartphone menjadi dokumen PDF berurutan.",
-    url: "https://tools.pdf24.org/id/gambar-ke-pdf",
-    formatFrom: "IMG",
-    formatTo: "PDF",
-    isPopular: true,
-    accentColor: "#F59E0B",
-    badgeBg: "bg-[#FEF3C7]",
-    badgeText: "text-[#B45309]",
-    provider: "pdf24",
-    category: "convert_to",
-  },
-  {
-    id: "pdf24-pdf-ke-gambar",
-    title: "PDF ke gambar",
-    description: "Ekstrak setiap halaman PDF menjadi file gambar resolusi tinggi (JPG atau PNG).",
-    url: "https://tools.pdf24.org/id/pdf-ke-gambar",
-    formatFrom: "PDF",
-    formatTo: "JPG/PNG",
-    accentColor: "#F59E0B",
-    badgeBg: "bg-[#FEF3C7]",
-    badgeText: "text-[#B45309]",
-    provider: "pdf24",
-    category: "convert_from",
-  },
-  {
-    id: "pdf24-ekstrak-gambar-pdf",
-    title: "Ekstrak gambar PDF",
-    description: "Ambil dan unduh semua foto/gambar ilustrasi yang tertanam di dalam dokumen PDF.",
-    url: "https://tools.pdf24.org/id/ekstrak-gambar-pdf",
-    formatFrom: "PDF",
-    formatTo: "IMG",
-    accentColor: "#EC4899",
-    badgeBg: "bg-[#FCE7F3]",
-    badgeText: "text-[#BE185D]",
-    provider: "pdf24",
-    category: "convert_from",
-  },
-  {
-    id: "pdf24-amankan-pdf",
-    title: "Lindungi PDF",
-    description: "Kunci dokumen PDF dengan password agar isi skripsi atau data pribadi terlindungi.",
-    url: "https://tools.pdf24.org/id/amankan-pdf",
-    formatFrom: "PDF",
-    formatTo: "PDF",
-    accentColor: "#475569",
-    badgeBg: "bg-[#F1F5F9]",
-    badgeText: "text-[#334155]",
-    provider: "pdf24",
-    category: "security_edit",
-  },
-  {
-    id: "pdf24-buka-kunci-pdf",
-    title: "Buka kunci PDF",
-    description: "Buka file PDF yang terproteksi kata sandi agar bisa dicetak bebas di mesin fotokopi.",
-    url: "https://tools.pdf24.org/id/buka-kunci-pdf",
-    formatFrom: "PDF",
-    formatTo: "PDF",
-    accentColor: "#8B5CF6",
-    badgeBg: "bg-[#EDE9FE]",
-    badgeText: "text-[#6D28D9]",
-    provider: "pdf24",
-    category: "security_edit",
-  },
-  {
-    id: "pdf24-putar-halaman-pdf",
-    title: "Putar halaman PDF",
-    description: "Putar orientasi lembar PDF (90° atau 180°) yang miring atau terbalik posisinya.",
-    url: "https://tools.pdf24.org/id/putar-halaman-pdf",
-    formatFrom: "PDF",
-    formatTo: "PDF",
-    accentColor: "#06B6D4",
-    badgeBg: "bg-[#CFFAFE]",
-    badgeText: "text-[#0E7490]",
-    provider: "pdf24",
-    category: "organize",
-  },
-  {
-    id: "pdf24-hapus-halaman-pdf",
-    title: "Hapus halaman PDF",
-    description: "Hapus halaman kosong atau bagian yang salah ketik dari dokumen sebelum dicetak.",
-    url: "https://tools.pdf24.org/id/hapus-halaman-pdf",
-    formatFrom: "PDF",
-    formatTo: "PDF",
-    accentColor: "#EF4444",
-    badgeBg: "bg-[#FEE2E2]",
-    badgeText: "text-[#B91C1C]",
-    provider: "pdf24",
-    category: "organize",
-  },
-  {
-    id: "pdf24-ekstrak-halaman-pdf",
-    title: "Ekstrak halaman PDF",
-    description: "Pilih dan ambil beberapa lembar halaman penting saja untuk disimpan atau dicetak.",
-    url: "https://tools.pdf24.org/id/ekstrak-halaman-pdf",
-    formatFrom: "PDF",
-    formatTo: "PDF",
-    accentColor: "#0EA5E9",
-    badgeBg: "bg-[#E0F2FE]",
-    badgeText: "text-[#0369A1]",
-    provider: "pdf24",
-    category: "organize",
-  },
-  {
-    id: "pdf24-atur-ulang-halaman",
-    title: "Atur ulang halaman PDF",
-    description: "Urutkan susunan nomor lembar halaman PDF dengan cara drag & drop yang sangat mudah.",
-    url: "https://tools.pdf24.org/id/atur-ulang-halaman",
-    formatFrom: "PDF",
-    formatTo: "PDF",
-    accentColor: "#10B981",
-    badgeBg: "bg-[#E3F8EC]",
-    badgeText: "text-[#087443]",
-    provider: "pdf24",
-    category: "organize",
-  },
-  {
-    id: "pdf24-webpage-to-pdf",
+    id: "web-ke-pdf",
     title: "Halaman web ke PDF",
-    description: "Simpan tautan alamat web atau berita online langsung menjadi dokumen PDF utuh.",
-    url: "https://tools.pdf24.org/id/webpage-to-pdf",
-    formatFrom: "URL",
-    formatTo: "PDF",
-    accentColor: "#EAB308",
-    badgeBg: "bg-[#FEF9C3]",
-    badgeText: "text-[#854D0E]",
-    provider: "pdf24",
-    category: "convert_to",
+    description: "Simpan artikel atau halaman web sebagai PDF untuk dicetak.",
+    category: "to_pdf",
+    input: ["link"],
+    keywords: ["html", "url", "website", "artikel", "link", "tautan"],
+    providers: { ilovepdf: `${I}html-ke-pdf`, pdf24: `${P}webpage-to-pdf` },
   },
   {
-    id: "pdf24-ocr-pdf",
-    title: "PDF OCR (Kenali Teks)",
-    description: "Ubah dokumen PDF hasil pemindaian (scan/foto) menjadi teks yang bisa dicari & disalin.",
-    url: "https://tools.pdf24.org/id/ocr-pdf",
-    formatFrom: "SCAN",
-    formatTo: "PDF",
-    isPopular: true,
-    accentColor: "#3B82F6",
-    badgeBg: "bg-[#E4EEFF]",
-    badgeText: "text-[#1D4ED8]",
-    provider: "pdf24",
-    category: "convert_to",
+    id: "buat-pdf",
+    title: "File lain ke PDF",
+    description: "Ubah hampir semua jenis file menjadi PDF.",
+    category: "to_pdf",
+    input: ["other", "doc", "sheet", "slide", "image"],
+    keywords: ["create", "buat", "convert", "konversi", "txt", "odt"],
+    providers: { pdf24: `${P}buat-pdf` },
+  },
+
+  // ---- Ubah dari PDF
+  {
+    id: "pdf-ke-word",
+    title: "PDF ke Word",
+    description: "Ubah PDF kembali ke Word untuk memperbaiki salah ketik.",
+    category: "from_pdf",
+    input: ["pdf"],
+    popular: true,
+    keywords: ["docx", "word", "edit", "convert", "ubah"],
+    providers: { ilovepdf: `${I}pdf-ke-word` },
   },
   {
-    id: "pdf24-tambahkan-watermark",
-    title: "Tambah tanda air",
-    description: "Beri stempel teks tanda air (DRAFT, COPY, RAHASIA) pada setiap halaman PDF.",
-    url: "https://tools.pdf24.org/id/tambahkan-watermark",
-    formatFrom: "PDF",
-    formatTo: "PDF",
-    accentColor: "#64748B",
-    badgeBg: "bg-[#F1F5F9]",
-    badgeText: "text-[#334155]",
-    provider: "pdf24",
-    category: "security_edit",
+    id: "pdf-ke-jpg",
+    title: "PDF ke gambar",
+    description: "Simpan setiap halaman PDF sebagai gambar JPG atau PNG.",
+    category: "from_pdf",
+    input: ["pdf"],
+    keywords: ["jpg", "png", "image", "gambar", "foto"],
+    providers: { ilovepdf: `${I}pdf-ke-jpg`, pdf24: `${P}pdf-ke-gambar` },
   },
   {
-    id: "pdf24-menyisipkan-nomor-halaman",
-    title: "Tambahkan nomor halaman",
-    description: "Sisipkan nomor urut halaman otomatis di margin atas/bawah file PDF tugas & skripsi.",
-    url: "https://tools.pdf24.org/id/menyisipkan-nomor-halaman",
-    formatFrom: "PDF",
-    formatTo: "PDF",
-    isPopular: true,
-    accentColor: "#059669",
-    badgeBg: "bg-[#D1FAE5]",
-    badgeText: "text-[#065F46]",
-    provider: "pdf24",
-    category: "security_edit",
+    id: "pdf-ke-ppt",
+    title: "PDF ke PowerPoint",
+    description: "Ubah PDF presentasi kembali menjadi slide yang bisa diedit.",
+    category: "from_pdf",
+    input: ["pdf"],
+    keywords: ["pptx", "ppt", "slide", "presentasi"],
+    providers: { ilovepdf: `${I}pdf-ke-powerpoint` },
   },
   {
-    id: "pdf24-file-pdf-superposisi",
-    title: "Overlay PDF",
-    description: "Tumpuk dua berkas PDF menjadi satu (misal: lembar kop surat di atas isi surat).",
-    url: "https://tools.pdf24.org/id/file-pdf-superposisi",
-    formatFrom: "PDF",
-    formatTo: "PDF",
-    accentColor: "#8B5CF6",
-    badgeBg: "bg-[#EDE9FE]",
-    badgeText: "text-[#6D28D9]",
-    provider: "pdf24",
+    id: "pdf-ke-excel",
+    title: "PDF ke Excel",
+    description: "Pindahkan tabel di PDF ke lembar kerja Excel.",
+    category: "from_pdf",
+    input: ["pdf"],
+    keywords: ["xlsx", "excel", "tabel", "data"],
+    providers: { ilovepdf: `${I}pdf-ke-excel` },
+  },
+  {
+    id: "pdf-ke-pdfa",
+    title: "PDF ke PDF/A",
+    description: "Format arsip standar, sering diminta untuk unggah skripsi.",
+    category: "from_pdf",
+    input: ["pdf"],
+    keywords: ["pdfa", "arsip", "skripsi", "repository"],
+    providers: { ilovepdf: `${I}pdf-ke-pdfa` },
+  },
+  {
+    id: "ekstrak-gambar",
+    title: "Ambil gambar dari PDF",
+    description: "Unduh semua foto dan ilustrasi yang ada di dalam PDF.",
+    category: "from_pdf",
+    input: ["pdf"],
+    keywords: ["extract", "ekstrak", "foto", "gambar", "image"],
+    providers: { pdf24: `${P}ekstrak-gambar-pdf` },
+  },
+
+  // ---- Atur halaman
+  {
+    id: "gabung-pdf",
+    title: "Gabungkan PDF",
+    description: "Satukan beberapa PDF menjadi satu file berurutan.",
     category: "organize",
+    input: ["pdf"],
+    popular: true,
+    keywords: ["merge", "gabung", "satukan", "combine", "jadikan satu"],
+    providers: { ilovepdf: `${I}menggabungkan-pdf`, pdf24: `${P}gabung-pdf` },
   },
   {
-    id: "pdf24-bandingkan-file-pdf",
-    title: "Bandingkan PDF",
-    description: "Bandingkan dua versi dokumen PDF untuk mengecek revisi dan perbedaan tulisan.",
-    url: "https://tools.pdf24.org/id/bandingkan-file-pdf",
-    formatFrom: "PDF",
-    formatTo: "PDF",
-    accentColor: "#F59E0B",
-    badgeBg: "bg-[#FEF3C7]",
-    badgeText: "text-[#B45309]",
-    provider: "pdf24",
-    category: "security_edit",
+    id: "pisah-pdf",
+    title: "Pisahkan PDF",
+    description: "Pecah PDF per halaman atau per rentang halaman.",
+    category: "organize",
+    input: ["pdf"],
+    popular: true,
+    keywords: ["split", "pisah", "pecah", "potong", "bagi"],
+    providers: { pdf24: `${P}pisahkan-pdf` },
   },
   {
-    id: "pdf24-web-optimize-pdf",
-    title: "Optimasi PDF untuk web",
-    description: "Linearisasi berkas PDF agar bisa dibuka cepat di browser tanpa unduh penuh.",
-    url: "https://tools.pdf24.org/id/web-optimize-pdf",
-    formatFrom: "PDF",
-    formatTo: "PDF",
-    accentColor: "#06B6D4",
-    badgeBg: "bg-[#CFFAFE]",
-    badgeText: "text-[#0E7490]",
-    provider: "pdf24",
-    category: "security_edit",
+    id: "ambil-halaman",
+    title: "Ambil halaman tertentu",
+    description: "Pilih halaman yang perlu dicetak saja, sisanya dibuang.",
+    category: "organize",
+    input: ["pdf"],
+    keywords: ["extract", "ekstrak", "pilih halaman", "select"],
+    providers: { pdf24: `${P}ekstrak-halaman-pdf` },
   },
   {
-    id: "pdf24-hitamkan-pdf",
-    title: "Hitamkan PDF (Sensor Redact)",
-    description: "Tutup dan sensor permanen data pribadi/sensitif (NIK, rekening) sebelum dicetak umum.",
-    url: "https://tools.pdf24.org/id/hitamkan-pdf",
-    formatFrom: "PDF",
-    formatTo: "PDF",
-    accentColor: "#1E293B",
-    badgeBg: "bg-[#F1F5F9]",
-    badgeText: "text-[#0F172A]",
-    provider: "pdf24",
-    category: "security_edit",
+    id: "hapus-halaman",
+    title: "Hapus halaman",
+    description: "Buang halaman kosong atau yang salah sebelum dicetak.",
+    category: "organize",
+    input: ["pdf"],
+    keywords: ["delete", "remove", "hapus", "buang"],
+    providers: { pdf24: `${P}hapus-halaman-pdf` },
   },
   {
-    id: "pdf24-buat-pdf",
-    title: "Buat PDF",
-    description: "Buat file PDF baru dari berbagai jenis file dan berkas teks pendukung.",
-    url: "https://tools.pdf24.org/id/buat-pdf",
-    formatFrom: "FILE",
-    formatTo: "PDF",
-    accentColor: "#10B981",
-    badgeBg: "bg-[#E3F8EC]",
-    badgeText: "text-[#087443]",
-    provider: "pdf24",
-    category: "convert_to",
+    id: "putar-halaman",
+    title: "Putar halaman",
+    description: "Perbaiki halaman yang miring atau terbalik.",
+    category: "organize",
+    input: ["pdf"],
+    keywords: ["rotate", "putar", "miring", "terbalik", "landscape", "portrait"],
+    providers: { pdf24: `${P}putar-halaman-pdf` },
+  },
+  {
+    id: "urutkan-halaman",
+    title: "Urutkan ulang halaman",
+    description: "Geser urutan halaman dengan tarik dan lepas.",
+    category: "organize",
+    input: ["pdf"],
+    keywords: ["reorder", "sort", "urut", "susun", "atur"],
+    providers: { pdf24: `${P}atur-ulang-halaman` },
+  },
+  {
+    id: "tumpuk-pdf",
+    title: "Tumpuk dua PDF",
+    description: "Letakkan satu PDF di atas yang lain, misalnya kop surat di atas isi.",
+    category: "organize",
+    input: ["pdf"],
+    keywords: ["overlay", "superposisi", "kop surat", "letterhead"],
+    providers: { pdf24: `${P}file-pdf-superposisi` },
+  },
+
+  // ---- Rapikan & edit
+  {
+    id: "kompres-pdf",
+    title: "Kompres PDF",
+    description: "Perkecil ukuran file supaya cepat diunggah dan hemat kuota.",
+    category: "edit",
+    input: ["pdf"],
+    popular: true,
+    keywords: ["compress", "kompres", "kecilkan", "perkecil", "ukuran", "size", "mb"],
+    providers: { ilovepdf: `${I}kompres-pdf`, pdf24: `${P}kompres-pdf` },
+  },
+  {
+    id: "nomor-halaman",
+    title: "Tambah nomor halaman",
+    description: "Sisipkan nomor halaman otomatis untuk makalah dan skripsi.",
+    category: "edit",
+    input: ["pdf"],
+    popular: true,
+    keywords: ["page number", "nomor", "halaman", "penomoran"],
+    providers: { pdf24: `${P}menyisipkan-nomor-halaman` },
+  },
+  {
+    id: "sunting-pdf",
+    title: "Sunting PDF",
+    description: "Tambah teks, gambar, atau coretan langsung di PDF.",
+    category: "edit",
+    input: ["pdf"],
+    keywords: ["edit", "sunting", "tulis", "teks", "annotate"],
+    providers: { pdf24: `${P}edit-pdf` },
+  },
+  {
+    id: "ocr-pdf",
+    title: "Kenali teks hasil scan (OCR)",
+    description: "Jadikan PDF hasil scan bisa dicari dan disalin teksnya.",
+    category: "edit",
+    input: ["pdf", "image"],
+    keywords: ["ocr", "scan", "teks", "text", "recognize"],
+    providers: { pdf24: `${P}ocr-pdf` },
+  },
+  {
+    id: "tanda-air",
+    title: "Tambah tanda air",
+    description: "Beri teks seperti DRAFT atau RAHASIA di setiap halaman.",
+    category: "edit",
+    input: ["pdf"],
+    keywords: ["watermark", "tanda air", "stempel", "draft"],
+    providers: { pdf24: `${P}tambahkan-watermark` },
+  },
+  {
+    id: "bandingkan-pdf",
+    title: "Bandingkan dua PDF",
+    description: "Cek perbedaan antara dua versi dokumen setelah revisi.",
+    category: "edit",
+    input: ["pdf"],
+    keywords: ["compare", "bandingkan", "revisi", "diff", "beda"],
+    providers: { pdf24: `${P}bandingkan-file-pdf` },
+  },
+  {
+    id: "optimasi-web",
+    title: "Optimalkan untuk web",
+    description: "Buat PDF bisa dibuka cepat di browser tanpa diunduh penuh.",
+    category: "edit",
+    input: ["pdf"],
+    keywords: ["web", "optimize", "linearize", "cepat"],
+    providers: { pdf24: `${P}web-optimize-pdf` },
+  },
+
+  // ---- Keamanan
+  {
+    id: "tanda-tangan",
+    title: "Tanda tangani PDF",
+    description: "Bubuhkan tanda tangan atau paraf pada lembar pengesahan.",
+    category: "security",
+    input: ["pdf"],
+    keywords: ["sign", "tanda tangan", "ttd", "paraf", "signature"],
+    providers: { pdf24: `${P}tanda-tangani-pdf` },
+  },
+  {
+    id: "kunci-pdf",
+    title: "Kunci PDF dengan sandi",
+    description: "Lindungi PDF dengan kata sandi sebelum dibagikan.",
+    category: "security",
+    input: ["pdf"],
+    keywords: ["protect", "password", "sandi", "kunci", "lock"],
+    providers: { pdf24: `${P}amankan-pdf` },
+  },
+  {
+    id: "buka-kunci-pdf",
+    title: "Buka kunci PDF",
+    description: "Lepas sandi PDF milikmu supaya bisa dicetak di fotokopian.",
+    category: "security",
+    input: ["pdf"],
+    keywords: ["unlock", "buka", "password", "sandi", "tidak bisa print"],
+    providers: { pdf24: `${P}buka-kunci-pdf` },
+  },
+  {
+    id: "sensor-pdf",
+    title: "Sensor data pribadi",
+    description: "Tutup permanen NIK, nomor rekening, atau data sensitif lain.",
+    category: "security",
+    input: ["pdf"],
+    keywords: ["redact", "sensor", "hitamkan", "nik", "privasi", "blur"],
+    providers: { pdf24: `${P}hitamkan-pdf` },
   },
 ];
 
-export const ALL_PDF_TOOLS: PdfToolItem[] = [
-  ...CONVERT_TO_PDF_TOOLS,
-  ...CONVERT_FROM_PDF_TOOLS,
-  ...EXTRA_PDF_TOOLS,
-  ...PDF24_TOOLS,
-];
+export function defaultProvider(task: ToolTask): PdfToolProvider {
+  return (task.providers.ilovepdf ? "ilovepdf" : "pdf24") as PdfToolProvider;
+}
+
+export function toolUrl(task: ToolTask, provider = defaultProvider(task)): string {
+  return task.providers[provider] ?? task.providers[defaultProvider(task)]!;
+}
+
+export function getTool(id: string) {
+  return TOOL_TASKS.find((t) => t.id === id);
+}
+
+/** Up to two next steps shown on a file's menu, picked by file type. */
+export function suggestedToolsFor(kind: FileKindKey): ToolTask[] {
+  const ids: Partial<Record<FileKindKey, string[]>> = {
+    pdf: ["kompres-pdf", "pdf-ke-word"],
+    doc: ["word-ke-pdf"],
+    image: ["foto-ke-pdf"],
+    slide: ["ppt-ke-pdf"],
+    sheet: ["excel-ke-pdf"],
+    link: ["web-ke-pdf"],
+  };
+  return (ids[kind] ?? []).map(getTool).filter(Boolean) as ToolTask[];
+}
+
+function normalize(s: string) {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9/ ]/g, " ");
+}
+
+/** Lightweight scored search over titles, descriptions and aliases. */
+export function searchTools(tasks: ToolTask[], query: string): ToolTask[] {
+  const q = normalize(query).trim();
+  if (!q) return tasks;
+  const terms = q.split(/\s+/).filter(Boolean);
+  return tasks
+    .map((task) => {
+      const title = normalize(task.title);
+      const hay = `${title} ${normalize(task.description)} ${task.keywords.map(normalize).join(" ")}`;
+      let score = 0;
+      for (const term of terms) {
+        if (title.startsWith(term)) score += 6;
+        else if (title.includes(term)) score += 4;
+        else if (hay.includes(term)) score += 2;
+        else return { task, score: -1 };
+      }
+      if (task.popular) score += 0.5;
+      return { task, score };
+    })
+    .filter((r) => r.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((r) => r.task);
+}

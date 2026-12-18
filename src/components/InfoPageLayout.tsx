@@ -2,113 +2,148 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+import { ArrowLeft, Check } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
-import { ChevronLeft, ShieldCheck, FileText, HelpCircle, ArrowRight } from "lucide-react";
-import React from "react";
+import { SiteFooter } from "@/components/SiteFooter";
+import { buttonClasses } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 interface InfoPageLayoutProps {
   title: string;
   subtitle: string;
+  /** Optional context line shown quietly above the title. */
   badge?: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }
 
-const TABS = [
-  { href: "/privacy", label: "Kebijakan Privasi", icon: ShieldCheck },
-  { href: "/terms", label: "Syarat & Ketentuan", icon: FileText },
-  { href: "/bantuan", label: "Pusat Bantuan", icon: HelpCircle },
+const LAST_UPDATED = { label: "18 Desember 2026", iso: "2026-12-18" };
+
+const PAGES = [
+  { href: "/bantuan", label: "Bantuan", aliases: ["/help"] },
+  { href: "/privacy", label: "Privasi", aliases: [] },
+  { href: "/terms", label: "Syarat", aliases: [] },
 ];
 
-export function InfoPageLayout({ title, subtitle, badge = "Informasi & Panduan", children }: InfoPageLayoutProps) {
+export function InfoPageLayout({ title, subtitle, badge, children }: InfoPageLayoutProps) {
   const pathname = usePathname();
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4FBF7] text-[#10241B] overflow-x-hidden selection:bg-[#E3F8EC] selection:text-[#087443]">
-      <Navbar showActions={false} />
+    <div className="flex min-h-screen flex-col">
+      <Navbar />
 
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 flex flex-col gap-6">
-        {/* Breadcrumb Navigation */}
-        <div className="flex items-center justify-between">
+      <main className="flex-1">
+        <div className="mx-auto w-full max-w-[760px] px-4 pb-16 pt-6 sm:px-6 sm:pt-8 lg:pb-24">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white border border-[#D5EADF] text-xs sm:text-sm font-semibold text-[#587063] hover:text-[#10241B] hover:bg-[#E3F8EC] transition-all btn-tactile shadow-xs"
+            className={cn(
+              buttonClasses({ variant: "ghost", size: "md" }),
+              "-ml-3 px-3 text-muted-foreground hover:text-foreground"
+            )}
           >
-            <ChevronLeft className="w-4 h-4 text-[#087443]" />
-            <span>Kembali ke Beranda</span>
+            <ArrowLeft aria-hidden />
+            Beranda
           </Link>
 
-          <span className="text-[11px] font-mono text-[#587063]">wert.web.id</span>
+          <header className="mt-6 sm:mt-8">
+            {badge && <p className="mb-2 text-sm font-medium text-muted-foreground">{badge}</p>}
+            <h1 className="font-display text-[2rem] font-bold leading-[1.1] tracking-[-0.025em] text-balance sm:text-[2.5rem]">
+              {title}
+            </h1>
+            <p className="mt-3 max-w-prose text-base leading-relaxed text-muted-foreground sm:text-[17px]">{subtitle}</p>
+            <p className="mt-4 text-sm text-subtle-foreground">
+              Terakhir diperbarui: <time dateTime={LAST_UPDATED.iso}>{LAST_UPDATED.label}</time>
+            </p>
+          </header>
+
+          <nav aria-label="Halaman informasi" className="mt-8">
+            <ul className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-surface-muted p-1 sm:inline-grid">
+              {PAGES.map((page) => {
+                const active = pathname === page.href || page.aliases.includes(pathname ?? "");
+                return (
+                  <li key={page.href}>
+                    <Link
+                      href={page.href}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "pressable flex h-10 items-center justify-center rounded-lg px-5 text-sm font-medium whitespace-nowrap",
+                        active
+                          ? "bg-surface font-semibold text-foreground shadow-sm ring-1 ring-border"
+                          : "text-muted-foreground hover:bg-surface/60 hover:text-foreground"
+                      )}
+                    >
+                      {page.label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+
+          <div className="mt-10 sm:mt-12">{children}</div>
         </div>
-
-        {/* Page Hero Header */}
-        <header className="flex flex-col gap-2 text-left">
-          <div className="inline-flex items-center gap-1.5 self-start px-3 py-1 rounded-full bg-[#E3F8EC] text-[#087443] text-xs font-bold border border-[#D5EADF]">
-            <span>{badge}</span>
-          </div>
-          <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-[#10241B] tracking-tight">
-            {title}
-          </h1>
-          <p className="text-sm sm:text-base text-[#587063] max-w-2xl leading-relaxed">
-            {subtitle}
-          </p>
-        </header>
-
-        {/* Unified Sub-Navigation Tabs */}
-        <nav
-          aria-label="Navigasi Halaman Informasi"
-          className="flex items-center gap-2 p-1.5 bg-white rounded-2xl border border-[#D5EADF] shadow-xs overflow-x-auto scrollbar-none"
-        >
-          {TABS.map((tab) => {
-            const isActive = pathname === tab.href || (tab.href === "/bantuan" && pathname === "/help");
-            const Icon = tab.icon;
-            return (
-              <Link
-                key={tab.href}
-                href={tab.href}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
-                  isActive
-                    ? "bg-[#087443] text-white shadow-xs font-bold"
-                    : "text-[#587063] hover:text-[#10241B] hover:bg-[#F4FBF7]"
-                }`}
-              >
-                <Icon className={`w-4 h-4 ${isActive ? "text-white" : "text-[#587063]"}`} />
-                <span>{tab.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* Main Content Area */}
-        <div className="w-full">{children}</div>
       </main>
 
-      {/* Consistent Footer */}
-      <footer className="w-full border-t border-[#D5EADF] py-8 text-center text-xs text-[#587063] bg-white/50 backdrop-blur-xs mt-12">
-        <div className="max-w-4xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <img
-              src="/logo-transparent.png"
-              alt="Logo wert.web.id"
-              className="w-5 h-5 object-contain"
-            />
-            <span className="font-display font-bold text-[#10241B]">wert.web.id</span>
-            <span>•</span>
-            <span>Cetak tugas cepat tanpa WhatsApp</span>
-          </div>
-
-          <div className="flex items-center gap-4 text-xs font-medium">
-            <Link href="/privacy" className="hover:text-[#087443] transition">
-              Kebijakan Privasi
-            </Link>
-            <Link href="/terms" className="hover:text-[#087443] transition">
-              Syarat & Ketentuan
-            </Link>
-            <Link href="/bantuan" className="hover:text-[#087443] transition">
-              Bantuan
-            </Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------
+   Shared building blocks for the long-form pages (privacy, terms).
+   Kept here so both pages read the same without a separate file.
+   ------------------------------------------------------------------ */
+
+/** Plain-language summary shown before the detailed sections. */
+export function InfoSummary({ items }: { items: ReactNode[] }) {
+  return (
+    <section aria-labelledby="ringkasnya" className="rounded-2xl border border-border bg-surface p-5 shadow-xs sm:p-7">
+      <h2 id="ringkasnya" className="font-display text-xl font-bold tracking-[-0.02em]">
+        Ringkasnya
+      </h2>
+      <ul className="mt-4 space-y-3 text-[15px] leading-relaxed sm:text-base">
+        {items.map((item, i) => (
+          <li key={i} className="flex gap-3">
+            <Check className="mt-[0.2em] size-[18px] shrink-0 text-brand-text" aria-hidden />
+            <span>{item}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** A detailed section with a linkable heading and readable prose. */
+export function InfoSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section id={id} aria-labelledby={`${id}-judul`} className="scroll-mt-24 border-t border-border pt-8 sm:pt-10">
+      <h2 id={`${id}-judul`} className="font-display text-xl font-bold tracking-[-0.02em] text-balance sm:text-2xl">
+        {title}
+      </h2>
+      <div
+        className={cn(
+          "mt-4 max-w-prose space-y-4 text-base leading-relaxed text-muted-foreground",
+          "[&_strong]:font-semibold [&_strong]:text-foreground",
+          "[&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5 [&_ul]:marker:text-subtle-foreground",
+          "[&_code]:rounded-md [&_code]:bg-surface-sunken [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.875em] [&_code]:text-foreground [&_code]:break-words"
+        )}
+      >
+        {children}
+      </div>
+    </section>
+  );
+}
+
+/** Term/description pairs, e.g. "what we store" or usage limits. */
+export function InfoDefinitions({ items }: { items: { term: ReactNode; detail: ReactNode }[] }) {
+  return (
+    <dl className="divide-y divide-border border-y border-border">
+      {items.map((item, i) => (
+        <div key={i} className="grid gap-1 py-4 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)] sm:gap-6">
+          <dt className="font-semibold text-foreground">{item.term}</dt>
+          <dd>{item.detail}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
