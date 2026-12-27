@@ -7,7 +7,7 @@ import { ToolsHub } from "@/components/ToolsHub";
 export const metadata: Metadata = {
   title: "Alat PDF — gabung, kompres, ubah Word ke PDF",
   description:
-    "Kumpulan alat gratis dari iLovePDF dan PDF24 untuk merapikan file tugas sebelum dicetak: gabung, pisah, kompres, Word ke PDF, nomor halaman, dan lainnya.",
+    "Alat gratis untuk merapikan file tugas sebelum dicetak: gabung, pisah, kompres, foto ke PDF, nomor halaman, dan lainnya. Banyak yang bekerja langsung di perangkatmu.",
 };
 
 export default function ToolsPage() {

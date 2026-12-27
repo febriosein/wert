@@ -32,7 +32,7 @@ import {
   type FileItem,
 } from "@/lib/file-types";
 import { getLinkPlatformInfo } from "@/lib/links";
-import { suggestedToolsFor, toolUrl, PROVIDER_LABEL, defaultProvider } from "@/lib/pdf-tools";
+import { PROVIDER_LABEL, defaultProvider, suggestedToolsFor, toolUrl } from "@/lib/tools/registry";
 import { cn, formatBytes } from "@/lib/utils";
 
 export type { FileItem };
@@ -167,16 +167,18 @@ function useFileMenu(file: FileItem, actions: FileActions): MenuEntry[] {
   const tools = suggestedToolsFor(kind);
   if (tools.length) {
     items.push({ type: "separator" }, { type: "label", label: "Alat untuk file ini" });
-    tools.forEach((t) =>
+    tools.forEach((t) => {
+      const provider = defaultProvider(t);
       items.push({
         label: t.title,
         icon: <Wrench />,
-        href: toolUrl(t),
-        external: true,
-        hint: PROVIDER_LABEL[defaultProvider(t)],
-      })
-    );
-    if (kind === "pdf") items.push({ label: "Alat PDF lainnya", icon: <Wrench />, href: "/alat?untuk=pdf" });
+        // Tools on wert open with this file already in place
+        href: toolUrl(t, { file: file.id }),
+        external: !!provider,
+        hint: provider ? PROVIDER_LABEL[provider] : undefined,
+      });
+    });
+    if (kind === "pdf") items.push({ label: "Alat PDF lainnya", icon: <Wrench />, href: `/alat?untuk=pdf&file=${file.id}` });
   }
 
   items.push({ type: "separator" });

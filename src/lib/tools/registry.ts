@@ -1,7 +1,7 @@
 /**
- * Document tools hub data. Each entry is one *task* (e.g. "Gabungkan PDF"), with a link
- * for every provider that offers it. The first provider listed is the default.
- * All tools open on the provider's own site (iLovePDF / PDF24 Tools).
+ * The document tools. Each entry is one *task* (e.g. "Gabungkan PDF"). Tools without `providers`
+ * run here, at /alat/<id>. The others still open on iLovePDF or PDF24 until they are built too
+ * (reports/Rencana Alat Dokumen Wert.md); the first provider listed is the default.
  */
 
 import type { FileKindKey } from "@/lib/file-types";
@@ -19,7 +19,8 @@ export interface ToolTask {
   popular?: boolean;
   /** Extra search words (Indonesian + English aliases). */
   keywords: string[];
-  providers: Partial<Record<PdfToolProvider, string>>;
+  /** Where the tool opens while it isn't part of wert yet. */
+  providers?: Partial<Record<PdfToolProvider, string>>;
 }
 
 export const PROVIDER_LABEL: Record<PdfToolProvider, string> = {
@@ -63,7 +64,6 @@ export const TOOL_TASKS: ToolTask[] = [
     input: ["image"],
     popular: true,
     keywords: ["jpg", "jpeg", "png", "gambar", "image", "scan", "kamera", "foto"],
-    providers: { ilovepdf: `${I}jpg-ke-pdf`, pdf24: `${P}gambar-ke-pdf` },
   },
   {
     id: "ppt-ke-pdf",
@@ -168,7 +168,6 @@ export const TOOL_TASKS: ToolTask[] = [
     input: ["pdf"],
     popular: true,
     keywords: ["merge", "gabung", "satukan", "combine", "jadikan satu"],
-    providers: { ilovepdf: `${I}menggabungkan-pdf`, pdf24: `${P}gabung-pdf` },
   },
   {
     id: "pisah-pdf",
@@ -178,7 +177,6 @@ export const TOOL_TASKS: ToolTask[] = [
     input: ["pdf"],
     popular: true,
     keywords: ["split", "pisah", "pecah", "potong", "bagi"],
-    providers: { pdf24: `${P}pisahkan-pdf` },
   },
   {
     id: "ambil-halaman",
@@ -187,7 +185,6 @@ export const TOOL_TASKS: ToolTask[] = [
     category: "organize",
     input: ["pdf"],
     keywords: ["extract", "ekstrak", "pilih halaman", "select"],
-    providers: { pdf24: `${P}ekstrak-halaman-pdf` },
   },
   {
     id: "hapus-halaman",
@@ -196,7 +193,6 @@ export const TOOL_TASKS: ToolTask[] = [
     category: "organize",
     input: ["pdf"],
     keywords: ["delete", "remove", "hapus", "buang"],
-    providers: { pdf24: `${P}hapus-halaman-pdf` },
   },
   {
     id: "putar-halaman",
@@ -205,7 +201,6 @@ export const TOOL_TASKS: ToolTask[] = [
     category: "organize",
     input: ["pdf"],
     keywords: ["rotate", "putar", "miring", "terbalik", "landscape", "portrait"],
-    providers: { pdf24: `${P}putar-halaman-pdf` },
   },
   {
     id: "urutkan-halaman",
@@ -214,7 +209,6 @@ export const TOOL_TASKS: ToolTask[] = [
     category: "organize",
     input: ["pdf"],
     keywords: ["reorder", "sort", "urut", "susun", "atur"],
-    providers: { pdf24: `${P}atur-ulang-halaman` },
   },
   {
     id: "tumpuk-pdf",
@@ -235,7 +229,6 @@ export const TOOL_TASKS: ToolTask[] = [
     input: ["pdf"],
     popular: true,
     keywords: ["compress", "kompres", "kecilkan", "perkecil", "ukuran", "size", "mb"],
-    providers: { ilovepdf: `${I}kompres-pdf`, pdf24: `${P}kompres-pdf` },
   },
   {
     id: "nomor-halaman",
@@ -245,7 +238,6 @@ export const TOOL_TASKS: ToolTask[] = [
     input: ["pdf"],
     popular: true,
     keywords: ["page number", "nomor", "halaman", "penomoran"],
-    providers: { pdf24: `${P}menyisipkan-nomor-halaman` },
   },
   {
     id: "sunting-pdf",
@@ -332,12 +324,19 @@ export const TOOL_TASKS: ToolTask[] = [
   },
 ];
 
-export function defaultProvider(task: ToolTask): PdfToolProvider {
-  return (task.providers.ilovepdf ? "ilovepdf" : "pdf24") as PdfToolProvider;
+/** Whether the tool runs on wert itself. */
+export const isHere = (task: ToolTask) => !task.providers;
+
+export function defaultProvider(task: ToolTask): PdfToolProvider | null {
+  if (!task.providers) return null;
+  return task.providers.ilovepdf ? "ilovepdf" : "pdf24";
 }
 
-export function toolUrl(task: ToolTask, provider = defaultProvider(task)): string {
-  return task.providers[provider] ?? task.providers[defaultProvider(task)]!;
+/** Where a tool opens. `file` is one of the user's own files to start with (tools on wert only). */
+export function toolUrl(task: ToolTask, { provider, file }: { provider?: PdfToolProvider; file?: string } = {}): string {
+  const main = provider ?? defaultProvider(task);
+  if (!main) return `/alat/${task.id}${file ? `?file=${encodeURIComponent(file)}` : ""}`;
+  return task.providers![main]!;
 }
 
 export function getTool(id: string) {
@@ -347,7 +346,7 @@ export function getTool(id: string) {
 /** Up to two next steps shown on a file's menu, picked by file type. */
 export function suggestedToolsFor(kind: FileKindKey): ToolTask[] {
   const ids: Partial<Record<FileKindKey, string[]>> = {
-    pdf: ["kompres-pdf", "pdf-ke-word"],
+    pdf: ["kompres-pdf", "gabung-pdf"],
     doc: ["word-ke-pdf"],
     image: ["foto-ke-pdf"],
     slide: ["ppt-ke-pdf"],

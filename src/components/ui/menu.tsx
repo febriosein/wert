@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -166,8 +167,10 @@ export function Menu({ trigger, items, align = "end", width = 248 }: MenuProps) 
                 </>
               );
               if (item.href) {
+                // Pages of this site open without a reload; downloads and other sites are plain links
+                const Anchor = item.external || !item.href.startsWith("/") || item.href.startsWith("/api/") ? "a" : Link;
                 return (
-                  <a
+                  <Anchor
                     key={i}
                     role="menuitem"
                     tabIndex={-1}
@@ -181,7 +184,7 @@ export function Menu({ trigger, items, align = "end", width = 248 }: MenuProps) 
                   >
                     {content}
                     {item.external && <span className="sr-only">(membuka tab baru)</span>}
-                  </a>
+                  </Anchor>
                 );
               }
               return (

@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
     ];
   },
   turbopack: {
+    resolveAlias: {
+      fs: { browser: "./src/lib/tools/engine/empty.ts" },
+      path: { browser: "./src/lib/tools/engine/empty.ts" },
+    },
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],

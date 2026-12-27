@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Search,
   X,
+  ArrowRight,
   ArrowUpRight,
   FileText,
   Image as ImageIcon,
@@ -39,12 +41,13 @@ import {
   CATEGORY_LABEL,
   PROVIDER_LABEL,
   defaultProvider,
+  isHere,
   searchTools,
   toolUrl,
   type PdfToolProvider,
   type ToolCategory,
   type ToolTask,
-} from "@/lib/pdf-tools";
+} from "@/lib/tools/registry";
 import type { FileKindKey } from "@/lib/file-types";
 import { cn } from "@/lib/utils";
 
@@ -109,6 +112,8 @@ export function ToolsHub() {
   const [query, setQuery] = useState(params.get("q") ?? "");
   const category = (params.get("kategori") as ToolCategory | null) ?? null;
   const forKind = (params.get("untuk") as FileKindKey | null) ?? null;
+  /** Opened from one of the user's files: tools on wert start with it. */
+  const file = params.get("file") ?? undefined;
 
   // Keep filters in the URL (shareable, survives refresh, Back works)
   const setParam = (key: string, value: string | null) => {
@@ -143,6 +148,8 @@ export function ToolsHub() {
     let list = TOOL_TASKS;
     if (forKind) list = list.filter((t) => t.input.includes(forKind));
     if (category) list = list.filter((t) => t.category === category);
+    // Tools on wert first: they are quicker and keep the file on this device
+    if (!query.trim()) return [...list].sort((a, b) => Number(isHere(b)) - Number(isHere(a)));
     return searchTools(list, query);
   }, [forKind, category, query]);
 
@@ -159,9 +166,8 @@ export function ToolsHub() {
       <div className="max-w-[44rem]">
         <h1 className="font-display text-[2rem] font-bold leading-tight tracking-[-0.03em] sm:text-[2.75rem]">Alat PDF</h1>
         <p className="mt-2 text-[17px] leading-relaxed text-muted-foreground">
-          Rapikan file sebelum dicetak: gabung, kompres, ubah Word ke PDF, beri nomor halaman. Alat dibuka di situs{" "}
-          <strong className="font-semibold text-foreground">iLovePDF</strong> atau{" "}
-          <strong className="font-semibold text-foreground">PDF24</strong> — gratis, di tab baru.
+          Rapikan file sebelum dicetak: gabung, kompres, pisah, beri nomor halaman. Alat bertanda{" "}
+          <strong className="font-semibold text-foreground">di wert</strong> bekerja di perangkatmu, tanpa mengunggah file.
         </p>
       </div>
 
@@ -175,7 +181,11 @@ export function ToolsHub() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && results[0]) window.open(toolUrl(results[0]), "_blank", "noopener,noreferrer");
+            if (e.key === "Enter" && results[0]) {
+              const url = toolUrl(results[0], { file });
+              if (isHere(results[0])) router.push(url);
+              else window.open(url, "_blank", "noopener,noreferrer");
+            }
             if (e.key === "Escape" && query) setQuery("");
           }}
           placeholder="Mau apa? Contoh: gabung, kompres, word ke pdf"
@@ -236,13 +246,13 @@ export function ToolsHub() {
 
       {browsing ? (
         <>
-          <ToolSection title="Paling sering dipakai" tools={popular} featured />
+          <ToolSection title="Paling sering dipakai" tools={popular} file={file} featured />
           {CATEGORIES.map((c) => (
-            <ToolSection key={c} title={CATEGORY_LABEL[c]} tools={TOOL_TASKS.filter((t) => t.category === c && !t.popular)} />
+            <ToolSection key={c} title={CATEGORY_LABEL[c]} file={file} tools={TOOL_TASKS.filter((t) => t.category === c && !t.popular)} />
           ))}
         </>
       ) : results.length > 0 ? (
-        <ToolGrid tools={results} className="mt-8" />
+        <ToolGrid tools={results} file={file} className="mt-8" />
       ) : (
         <div className="mt-10 rounded-2xl border border-dashed border-border-strong/40 px-6 py-14 text-center">
           <p className="font-semibold">Belum ada alat untuk “{query}”</p>
@@ -256,15 +266,14 @@ export function ToolsHub() {
       )}
 
       <div className="mt-14 rounded-2xl border border-border bg-surface p-5 text-sm leading-relaxed text-muted-foreground sm:p-6">
-        <p className="font-semibold text-foreground">Cara memakai bersama wert</p>
-        <ol className="mt-2 list-decimal space-y-1 pl-5">
-          <li>Unduh file dari halamanmu, lalu buka alat yang kamu butuhkan.</li>
-          <li>Unggah file di situs alat tersebut, proses, lalu unduh hasilnya.</li>
-          <li>Kembali ke halamanmu dan tambahkan file hasilnya untuk dicetak.</li>
-        </ol>
-        <p className="mt-3 text-[13px]">
-          iLovePDF dan PDF24 adalah layanan pihak ketiga dengan kebijakan privasinya sendiri. Hindari mengunggah dokumen yang
-          sangat pribadi.
+        <p className="font-semibold text-foreground">Di mana file diproses?</p>
+        <p className="mt-2">
+          Alat bertanda <strong className="font-semibold text-foreground">di wert</strong> bekerja di perangkat ini. File tidak
+          diunggah, dan hasilnya bisa langsung dicetak atau disimpan ke halamanmu.
+        </p>
+        <p className="mt-2">
+          Alat lainnya masih dibuka di iLovePDF atau PDF24. Keduanya layanan pihak ketiga dengan kebijakan privasinya sendiri, jadi
+          hindari mengunggah dokumen yang sangat pribadi ke sana.
         </p>
       </div>
     </div>
@@ -280,32 +289,36 @@ function chipClass(active: boolean) {
   );
 }
 
-function ToolSection({ title, tools, featured }: { title: string; tools: ToolTask[]; featured?: boolean }) {
+function ToolSection({ title, tools, file, featured }: { title: string; tools: ToolTask[]; file?: string; featured?: boolean }) {
   if (tools.length === 0) return null;
   return (
     <section className="mt-12" aria-label={title}>
       <h2 className="font-display text-xl font-bold tracking-[-0.01em]">{title}</h2>
-      <ToolGrid tools={tools} featured={featured} className="mt-4" />
+      <ToolGrid tools={tools} file={file} featured={featured} className="mt-4" />
     </section>
   );
 }
 
-function ToolGrid({ tools, featured, className }: { tools: ToolTask[]; featured?: boolean; className?: string }) {
+function ToolGrid({ tools, file, featured, className }: { tools: ToolTask[]; file?: string; featured?: boolean; className?: string }) {
   return (
     <ul className={cn("grid gap-3 sm:grid-cols-2 lg:grid-cols-3", featured && "lg:grid-cols-4", className)}>
       {tools.map((t) => (
         <li key={t.id}>
-          <ToolCard tool={t} />
+          <ToolCard tool={t} file={file} />
         </li>
       ))}
     </ul>
   );
 }
 
-function ToolCard({ tool }: { tool: ToolTask }) {
+const CARD_LINK =
+  "flex items-start justify-between gap-2 font-semibold leading-snug outline-none after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:after:outline-2 focus-visible:after:outline-ring";
+const CARD_ARROW = "mt-0.5 size-4 shrink-0 text-subtle-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-foreground";
+
+function ToolCard({ tool, file }: { tool: ToolTask; file?: string }) {
   const Icon = ICONS[tool.id] ?? FileText;
   const main = defaultProvider(tool);
-  const others = (Object.keys(tool.providers) as PdfToolProvider[]).filter((p) => p !== main);
+  const others = (Object.keys(tool.providers ?? {}) as PdfToolProvider[]).filter((p) => p !== main);
 
   return (
     <div className="group relative flex h-full gap-3.5 rounded-xl border border-border bg-surface p-4 transition-[border-color,box-shadow] duration-150 [@media(hover:hover)]:hover:border-border-strong/40 [@media(hover:hover)]:hover:shadow-md">
@@ -313,27 +326,26 @@ function ToolCard({ tool }: { tool: ToolTask }) {
         <Icon className="size-5" aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
-        <a
-          href={toolUrl(tool, main)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-start justify-between gap-2 font-semibold leading-snug outline-none after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:after:outline-2 focus-visible:after:outline-ring"
-        >
-          <span>{tool.title}</span>
-          <ArrowUpRight
-            className="mt-0.5 size-4 shrink-0 text-subtle-foreground transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground"
-            aria-hidden
-          />
-          <span className="sr-only">(buka di {PROVIDER_LABEL[main]}, tab baru)</span>
-        </a>
+        {main ? (
+          <a href={toolUrl(tool)} target="_blank" rel="noopener noreferrer" className={CARD_LINK}>
+            <span>{tool.title}</span>
+            <ArrowUpRight className={cn(CARD_ARROW, "group-hover:-translate-y-0.5")} aria-hidden />
+            <span className="sr-only">(buka di {PROVIDER_LABEL[main]}, tab baru)</span>
+          </a>
+        ) : (
+          <Link href={toolUrl(tool, { file })} className={CARD_LINK}>
+            <span>{tool.title}</span>
+            <ArrowRight className={CARD_ARROW} aria-hidden />
+          </Link>
+        )}
         <p className="mt-1 text-sm leading-snug text-muted-foreground">{tool.description}</p>
         <p className="mt-2.5 text-xs text-subtle-foreground">
-          di {PROVIDER_LABEL[main]}
+          {main ? `di ${PROVIDER_LABEL[main]}` : <span className="font-semibold text-brand-text">di wert</span>}
           {others.map((p) => (
             <span key={p}>
               {" · "}
               <a
-                href={toolUrl(tool, p)}
+                href={toolUrl(tool, { provider: p })}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="relative z-10 font-medium text-brand-text underline-offset-2 hover:underline"

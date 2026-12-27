@@ -42,6 +42,7 @@ export function middleware(request: NextRequest) {
     pathname === "/terms" ||
     pathname === "/bantuan" ||
     pathname === "/alat" ||
+    pathname.startsWith("/alat/") ||
     pathname === "/help";
 
   if (!isPublicStatic) {
