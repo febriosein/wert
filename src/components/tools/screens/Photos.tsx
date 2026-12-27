@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { IconButton } from "@/components/ui/button";
+import type { OpenError } from "@/hooks/usePdfSources";
 import { ToolError } from "@/lib/tools/ops/errors";
 import type { PhotoInput, PhotoOptions } from "@/lib/tools/ops/images";
 import { runJob } from "@/lib/tools/run";
@@ -26,7 +27,7 @@ const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 export default function PhotosScreen({ files, job, start, cancel }: ScreenProps) {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [opening, setOpening] = useState(0);
-  const [errors, setErrors] = useState<{ message: string; locked: boolean }[]>([]);
+  const [errors, setErrors] = useState<OpenError[]>([]);
   const [paper, setPaper] = useState<PhotoOptions["paper"]>("a4");
   const [orientation, setOrientation] = useState<PhotoOptions["orientation"]>("otomatis");
   const [margin, setMargin] = useState<"0" | "10" | "20">("10");
@@ -44,7 +45,7 @@ export default function PhotosScreen({ files, job, start, cancel }: ScreenProps)
         setPhotos((prev) => [...prev, { ...photo, id: crypto.randomUUID(), url }]);
       } catch (err) {
         const message = err instanceof ToolError ? err.message : `"${file.name}" tidak bisa dibuka.`;
-        setErrors((prev) => [...prev, { message, locked: false }]);
+        setErrors((prev) => [...prev, { message }]);
       } finally {
         setOpening((n) => n - 1);
       }

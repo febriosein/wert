@@ -1,5 +1,5 @@
 import { StandardFonts, degrees, rgb } from "@cantoo/pdf-lib";
-import { openPdf, savePdf, viewOf } from "./document";
+import { openPdf, requireLetters, savePdf, viewOf } from "./document";
 import { ToolError } from "./errors";
 import { formatNumber, mm, type NumberStyle } from "./pages";
 
@@ -38,18 +38,14 @@ export async function addPageNumbers(bytes: Uint8Array, o: NumberOptions): Promi
   const to = Math.min(o.to, pages.length - 1);
   const total = formatNumber(o.start + to - o.from, o.style);
   const font = await doc.embedFont(FONTS[o.font]);
+  requireLetters(font, o.pattern, "Tulisannya");
   const margin = mm(o.margin);
 
   for (let i = o.from; i <= to; i++) {
     const page = pages[i];
     const view = viewOf(page);
     const text = o.pattern.replaceAll("{n}", formatNumber(o.start + i - o.from, o.style)).replaceAll("{total}", total);
-    let width: number;
-    try {
-      width = font.widthOfTextAtSize(text, o.size);
-    } catch {
-      throw new ToolError("Pola nomor memuat karakter yang tidak didukung. Pakai huruf dan tanda baca biasa.");
-    }
+    const width = font.widthOfTextAtSize(text, o.size);
     // Two-sided prints: odd sheets have their outer edge on the right
     const side = o.horizontal === "luar" ? (i % 2 === 0 ? "kanan" : "kiri") : o.horizontal;
     const x = side === "kiri" ? margin : side === "kanan" ? view.w - margin - width : (view.w - width) / 2;

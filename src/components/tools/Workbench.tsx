@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/field";
 import type { JobState } from "@/hooks/useToolJob";
+import { handOver, type PickedFile } from "@/lib/tools/source";
 import { cn } from "@/lib/utils";
 
 interface WorkbenchProps {
@@ -90,12 +91,17 @@ export function Workbench({ children, options, optionsFirst, summary, action, on
   );
 }
 
-export function UnlockLink() {
+/** To the unlock tool, taking the locked file along when it is known. */
+export function UnlockLink({ file }: { file?: PickedFile }) {
   return (
     <>
       {" "}
-      <Link href="/alat?q=buka+kunci" className="font-semibold underline underline-offset-2">
-        Cari alat Buka kunci PDF
+      <Link
+        href={`/alat/buka-kunci-pdf${file ? "?lanjut=1" : ""}`}
+        onClick={() => file && handOver([file])}
+        className="font-semibold underline underline-offset-2"
+      >
+        Buka kuncinya
       </Link>
     </>
   );

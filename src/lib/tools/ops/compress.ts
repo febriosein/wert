@@ -209,7 +209,7 @@ function readImage(doc: PDFDocument, image: PDFRawStream, w: number, h: number):
 }
 
 /** Grey or RGB colours, directly or through a palette. Null for everything else. */
-function colorsOf(doc: PDFDocument, space: unknown): { channels: 1 | 3; palette?: Uint8Array } | null {
+export function colorsOf(doc: PDFDocument, space: unknown): { channels: 1 | 3; palette?: Uint8Array } | null {
   if (space instanceof PDFName) {
     if (space === name("DeviceRGB") || space === name("RGB")) return { channels: 3 };
     if (space === name("DeviceGray") || space === name("G")) return { channels: 1 };
@@ -267,7 +267,7 @@ function undoPng(data: Uint8Array, rowBytes: number, step: number): Uint8Array {
 }
 
 /** A JPEG without its EXIF block. */
-function withoutExif(b: Uint8Array): Uint8Array {
+export function withoutExif(b: Uint8Array): Uint8Array {
   const parts: Uint8Array[] = [b.subarray(0, 2)];
   let i = 2;
   while (i + 4 <= b.length && b[i] === 0xff && b[i + 1] !== 0xda) {

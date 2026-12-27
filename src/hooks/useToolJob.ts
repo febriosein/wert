@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ToolError, type Progress } from "@/lib/tools/ops/errors";
 import type { OutFile } from "@/lib/tools/ops/split";
+import type { Origin } from "@/lib/tools/source";
 
 export interface JobResult {
   files: OutFile[];
@@ -10,6 +11,10 @@ export interface JobResult {
   note?: string;
   /** The tool did its work but there is something the user should know. */
   warning?: string;
+  /** The result needs a password: it can't be printed from here or go on to another tool. */
+  locked?: boolean;
+  /** The user's own file this is a new version of. Null: of none, whatever file the tool was opened with. */
+  origin?: Origin | null;
 }
 
 export type JobState =

@@ -3,13 +3,12 @@
 import { useState } from "react";
 import { RotateCcw, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/field";
 import { usePdfSources } from "@/hooks/usePdfSources";
-import { ToolError } from "@/lib/tools/ops/errors";
-import { formatPages, parsePages } from "@/lib/tools/ops/pages";
+import { formatPages } from "@/lib/tools/ops/pages";
 import { runJob } from "@/lib/tools/run";
 import type { PdfSource } from "@/lib/tools/source";
 import { OrderGrid, PickGrid, TurnGrid, pagesOf } from "../PageGrid";
+import { PageField, usePagePicker } from "../PagePicker";
 import { moveItem } from "../SortableGrid";
 import { Workbench } from "../Workbench";
 import { FileLine, Opening, QuickButton } from "./shared";
@@ -29,34 +28,12 @@ type Props = ScreenProps & { source: PdfSource };
 
 function Pick({ source, drop, job, start, cancel }: Props & { drop: boolean }) {
   const [pages] = useState(() => pagesOf(source));
-  const [picked, setPicked] = useState<Set<number>>(() => new Set());
-  const [text, setText] = useState("");
-  const [textError, setTextError] = useState<string | null>(null);
   const total = pages.length;
+  const picker = usePagePicker(total, "kosong");
+  const { picked, choose, every } = picker;
   const kept = drop ? total - picked.size : picked.size;
 
-  const choose = (next: Set<number>) => {
-    setPicked(next);
-    setText(formatPages([...next]));
-    setTextError(null);
-  };
-  const type = (value: string) => {
-    setText(value);
-    if (!value.trim()) {
-      setPicked(new Set());
-      setTextError(null);
-      return;
-    }
-    try {
-      setPicked(new Set(parsePages(value, total)));
-      setTextError(null);
-    } catch (err) {
-      setTextError(err instanceof ToolError ? err.message : null);
-    }
-  };
-  const every = (test: (i: number) => boolean) => choose(new Set(pages.map((_, i) => i).filter(test)));
-
-  const blocked = textError
+  const blocked = picker.error
     ? "Perbaiki dulu nomor halamannya."
     : picked.size === 0
       ? drop
@@ -82,9 +59,7 @@ function Pick({ source, drop, job, start, cancel }: Props & { drop: boolean }) {
       }
       optionsFirst
       options={
-        <Field label={drop ? "Halaman yang dibuang" : "Halaman yang diambil"} htmlFor="halaman" hint="Contoh: 1-3, 7. Atau klik halamannya; Shift+klik untuk sekaligus banyak." error={textError}>
-          <Input id="halaman" value={text} onChange={(e) => type(e.target.value)} placeholder="1-3, 7" inputMode="text" autoComplete="off" aria-invalid={!!textError} className="h-10" />
-        </Field>
+        <PageField picker={picker} label={drop ? "Halaman yang dibuang" : "Halaman yang diambil"} hint="Contoh: 1-3, 7. Atau klik halamannya; Shift+klik untuk sekaligus banyak." />
       }
     >
       <FileLine source={source}>
@@ -92,7 +67,7 @@ function Pick({ source, drop, job, start, cancel }: Props & { drop: boolean }) {
         <QuickButton onClick={() => every((i) => i % 2 === 1)}>Genap</QuickButton>
         {!drop && <QuickButton onClick={() => every(() => true)}>Semua</QuickButton>}
         <QuickButton onClick={() => every((i) => !picked.has(i))}>Balik pilihan</QuickButton>
-        {picked.size > 0 && <QuickButton onClick={() => choose(new Set())}>Kosongkan</QuickButton>}
+        {picked.size > 0 && <QuickButton onClick={() => choose([])}>Kosongkan</QuickButton>}
       </FileLine>
       <PickGrid pages={pages} picked={picked} onChange={choose} tone={drop ? "drop" : "keep"} />
     </Workbench>

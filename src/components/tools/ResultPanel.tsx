@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, Download, FileText, Pencil, Printer, RefreshCw, RotateCcw, Save } from "lucide-react";
+import { ArrowRight, Check, Download, FileText, Image as ImageIcon, Pencil, Printer, RefreshCw, RotateCcw, Save } from "lucide-react";
 import { Button, ButtonLink, IconButton } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { InlineAlert, Input } from "@/components/ui/field";
@@ -13,7 +13,7 @@ import { handOver, type Origin } from "@/lib/tools/source";
 import { printPdf } from "@/lib/tools/print";
 import { TOOL_TASKS, isHere } from "@/lib/tools/registry";
 import type { OutFile } from "@/lib/tools/ops/split";
-import { formatBytes, sanitizeFilename } from "@/lib/utils";
+import { cn, formatBytes, sanitizeFilename } from "@/lib/utils";
 
 interface ResultPanelProps {
   result: JobResult;
@@ -24,7 +24,10 @@ interface ResultPanelProps {
   onRestart: () => void;
 }
 
-const pdfFile = (f: OutFile) => new File([f.bytes as Uint8Array<ArrayBuffer>], `${sanitizeFilename(f.name)}.pdf`, { type: "application/pdf" });
+const MIME = { pdf: "application/pdf", jpg: "image/jpeg", png: "image/png" };
+const typeOf = (f: OutFile) => f.type ?? "pdf";
+const toFile = (f: OutFile) => new File([f.bytes as Uint8Array<ArrayBuffer>], `${sanitizeFilename(f.name)}.${typeOf(f)}`, { type: MIME[typeOf(f)] });
+const detailOf = (f: OutFile) => `${f.detail ?? `${f.pages} hal`} · ${formatBytes(f.bytes.length)}`;
 
 function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
@@ -48,6 +51,9 @@ export function ResultPanel({ result, toolId, origin, onAdjust, onRestart }: Res
   const files = useMemo(() => result.files.map((f, i) => ({ ...f, name: names[i].trim() || f.name })), [result.files, names]);
   const single = files.length === 1 ? files[0] : null;
   const total = files.reduce((n, f) => n + f.bytes.length, 0);
+  const pictures = files.every((f) => f.type);
+  const what = pictures ? "gambar" : "PDF";
+  const FileIcon = pictures ? ImageIcon : FileText;
 
   const adder = useUploader();
   const replacer = useUploader({ replaceFileId: origin?.id });
@@ -76,11 +82,11 @@ export function ResultPanel({ result, toolId, origin, onAdjust, onRestart }: Res
       setAccount((await res.json()).username);
       if (replace) {
         // The replaced file keeps its name, unless the user typed a new one here
-        const made = pdfFile(single!);
+        const made = toFile(single!);
         const renamed = names[0] !== result.files[0].name;
         replacer.add([renamed || !/\.pdf$/i.test(origin!.name) ? made : new File([made], origin!.name, { type: made.type })]);
       }
-      else adder.add(files.map(pdfFile));
+      else adder.add(files.map(toFile));
     } catch {
       setBusy(null);
       toast.error("Belum tersimpan", { description: "Periksa koneksi lalu coba lagi." });
@@ -99,15 +105,15 @@ export function ResultPanel({ result, toolId, origin, onAdjust, onRestart }: Res
   };
 
   const downloadAll = async () => {
-    if (single) return download(pdfFile(single), pdfFile(single).name);
+    if (single) return download(toFile(single), toFile(single).name);
     setBusy("zip");
     try {
       const JSZip = (await import("jszip")).default;
       const zip = new JSZip();
       const used = new Set<string>();
-      for (const f of files.map(pdfFile)) {
+      for (const f of files.map(toFile)) {
         let name = f.name;
-        for (let n = 2; used.has(name.toLowerCase()); n++) name = f.name.replace(/\.pdf$/, ` (${n}).pdf`);
+        for (let n = 2; used.has(name.toLowerCase()); n++) name = f.name.replace(/\.[a-z]+$/, ` (${n})$&`);
         used.add(name.toLowerCase());
         zip.file(name, f);
       }
@@ -118,10 +124,12 @@ export function ResultPanel({ result, toolId, origin, onAdjust, onRestart }: Res
   };
 
   const next = (id: string) => {
-    handOver(files.map((f) => ({ file: pdfFile(f) })));
+    handOver(files.map((f) => ({ file: toFile(f) })));
     router.push(`/alat/${id}?lanjut=1`);
   };
-  const suggestions = TOOL_TASKS.filter((t) => isHere(t) && t.id !== toolId && t.input.includes("pdf") && (single || t.id === "gabung-pdf"))
+  const suggestions = TOOL_TASKS.filter(
+    (t) => isHere(t) && t.id !== toolId && !result.locked && (pictures ? t.input.includes("image") : t.input.includes("pdf") && (single || t.id === "gabung-pdf"))
+  )
     .sort((a, b) => Number(!!b.popular) - Number(!!a.popular))
     .slice(0, 4);
   const saving = busy === "save" && failed.length === 0;
@@ -134,9 +142,9 @@ export function ResultPanel({ result, toolId, origin, onAdjust, onRestart }: Res
             <Check className="size-6" aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="font-display text-xl font-bold">{single ? "PDF-mu siap" : `${files.length} PDF siap`}</h2>
+            <h2 className="font-display text-xl font-bold">{single ? (pictures ? "Gambarmu siap" : "PDF-mu siap") : `${files.length} ${what} siap`}</h2>
             <p role="status" className="mt-0.5 text-sm text-muted-foreground">
-              {result.note ?? `${files.reduce((n, f) => n + f.pages, 0)} halaman · ${formatBytes(total)}`}
+              {result.note ?? (single ? (pictures ? detailOf(single) : `${single.pages} halaman · ${formatBytes(total)}`) : pictures ? `${formatBytes(total)} semuanya` : `${files.reduce((n, f) => n + f.pages, 0)} halaman · ${formatBytes(total)}`)}
             </p>
           </div>
         </div>
@@ -149,7 +157,7 @@ export function ResultPanel({ result, toolId, origin, onAdjust, onRestart }: Res
 
         {single ? (
           <div className="mt-5 flex items-center gap-3 rounded-xl bg-surface-muted px-3.5 py-3">
-            <FileText className="size-5 shrink-0 text-ft-pdf-text" aria-hidden />
+            <FileIcon className={cn("size-5 shrink-0", pictures ? "text-ft-image-text" : "text-ft-pdf-text")} aria-hidden />
             {renaming ? (
               <form
                 className="flex min-w-0 flex-1 items-center gap-2"
@@ -165,7 +173,9 @@ export function ResultPanel({ result, toolId, origin, onAdjust, onRestart }: Res
               </form>
             ) : (
               <>
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">{single.name}.pdf</span>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                  {single.name}.{typeOf(single)}
+                </span>
                 <IconButton label="Ganti nama file" size="sm" onClick={() => setRenaming(true)}>
                   <Pencil />
                 </IconButton>
@@ -176,11 +186,11 @@ export function ResultPanel({ result, toolId, origin, onAdjust, onRestart }: Res
           <ul className="mt-5 max-h-64 space-y-1 overflow-y-auto rounded-xl bg-surface-muted p-2">
             {files.map((f, i) => (
               <li key={i} className="flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm">
-                <span className="min-w-0 flex-1 truncate">{f.name}.pdf</span>
-                <span className="shrink-0 text-[13px] text-muted-foreground tabular">
-                  {f.pages} hal · {formatBytes(f.bytes.length)}
+                <span className="min-w-0 flex-1 truncate">
+                  {f.name}.{typeOf(f)}
                 </span>
-                <IconButton label={`Unduh ${f.name}`} size="sm" onClick={() => download(pdfFile(f), pdfFile(f).name)}>
+                <span className="shrink-0 text-[13px] text-muted-foreground tabular">{detailOf(f)}</span>
+                <IconButton label={`Unduh ${f.name}`} size="sm" onClick={() => download(toFile(f), toFile(f).name)}>
                   <Download />
                 </IconButton>
               </li>
@@ -192,7 +202,7 @@ export function ResultPanel({ result, toolId, origin, onAdjust, onRestart }: Res
           <Button variant="primary" size="lg" icon={<Download />} loading={busy === "zip"} onClick={downloadAll}>
             {single ? "Unduh" : "Unduh semua (ZIP)"}
           </Button>
-          {single && (
+          {single && !pictures && !result.locked && (
             <Button size="lg" icon={<Printer />} loading={busy === "print"} onClick={print}>
               Cetak
             </Button>
@@ -202,7 +212,7 @@ export function ResultPanel({ result, toolId, origin, onAdjust, onRestart }: Res
               Simpan ke halamanku
             </Button>
           )}
-          {!saved && single && origin && (
+          {!saved && single && !pictures && origin && (
             <Button size="lg" icon={<RefreshCw />} loading={saving && replacer.items.length > 0} disabled={saving} onClick={() => save(true)}>
               Ganti file asli
             </Button>

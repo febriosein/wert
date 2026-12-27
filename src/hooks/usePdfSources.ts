@@ -4,11 +4,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ToolError } from "@/lib/tools/ops/errors";
 import { loadPdfSource, type PdfSource, type PickedFile } from "@/lib/tools/source";
 
+export interface OpenError {
+  message: string;
+  /** The file itself when a password keeps it closed, to take along to the unlock tool. */
+  locked?: PickedFile;
+}
+
 /** Opens picked files as PDFs, in order. Files that can't be opened are reported, not added. */
 export function usePdfSources(initial: PickedFile[]) {
   const [sources, setSources] = useState<PdfSource[]>([]);
   const [opening, setOpening] = useState(initial.length);
-  const [errors, setErrors] = useState<{ message: string; locked: boolean }[]>([]);
+  const [errors, setErrors] = useState<OpenError[]>([]);
   const opened = useRef<PdfSource[]>([]);
   const started = useRef(false);
 
@@ -23,7 +29,7 @@ export function usePdfSources(initial: PickedFile[]) {
       } catch (err) {
         if (!(err instanceof ToolError)) console.error(err);
         const known = err instanceof ToolError;
-        setErrors((prev) => [...prev, { message: known ? err.message : `"${file.file.name}" tidak bisa dibuka.`, locked: known && err.code === "locked" }]);
+        setErrors((prev) => [...prev, { message: known ? err.message : `"${file.file.name}" tidak bisa dibuka.`, locked: known && err.code === "locked" ? file : undefined }]);
       } finally {
         setOpening((n) => n - 1);
       }

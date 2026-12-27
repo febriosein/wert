@@ -20,6 +20,10 @@ export interface OutFile {
   name: string;
   bytes: Uint8Array;
   pages: number;
+  /** A PDF when left out. */
+  type?: "jpg" | "png";
+  /** Shown next to the name instead of the number of pages, e.g. an image's size. */
+  detail?: string;
 }
 
 const MAX_FILES = 500;

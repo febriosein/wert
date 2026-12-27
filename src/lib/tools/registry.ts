@@ -120,7 +120,6 @@ export const TOOL_TASKS: ToolTask[] = [
     category: "from_pdf",
     input: ["pdf"],
     keywords: ["jpg", "png", "image", "gambar", "foto"],
-    providers: { ilovepdf: `${I}pdf-ke-jpg`, pdf24: `${P}pdf-ke-gambar` },
   },
   {
     id: "pdf-ke-ppt",
@@ -156,7 +155,6 @@ export const TOOL_TASKS: ToolTask[] = [
     category: "from_pdf",
     input: ["pdf"],
     keywords: ["extract", "ekstrak", "foto", "gambar", "image"],
-    providers: { pdf24: `${P}ekstrak-gambar-pdf` },
   },
 
   // ---- Atur halaman
@@ -217,7 +215,6 @@ export const TOOL_TASKS: ToolTask[] = [
     category: "organize",
     input: ["pdf"],
     keywords: ["overlay", "superposisi", "kop surat", "letterhead"],
-    providers: { pdf24: `${P}file-pdf-superposisi` },
   },
 
   // ---- Rapikan & edit
@@ -264,7 +261,6 @@ export const TOOL_TASKS: ToolTask[] = [
     category: "edit",
     input: ["pdf"],
     keywords: ["watermark", "tanda air", "stempel", "draft"],
-    providers: { pdf24: `${P}tambahkan-watermark` },
   },
   {
     id: "bandingkan-pdf",
@@ -282,7 +278,6 @@ export const TOOL_TASKS: ToolTask[] = [
     category: "edit",
     input: ["pdf"],
     keywords: ["web", "optimize", "linearize", "cepat"],
-    providers: { pdf24: `${P}web-optimize-pdf` },
   },
 
   // ---- Keamanan
@@ -302,7 +297,6 @@ export const TOOL_TASKS: ToolTask[] = [
     category: "security",
     input: ["pdf"],
     keywords: ["protect", "password", "sandi", "kunci", "lock"],
-    providers: { pdf24: `${P}amankan-pdf` },
   },
   {
     id: "buka-kunci-pdf",
@@ -311,7 +305,6 @@ export const TOOL_TASKS: ToolTask[] = [
     category: "security",
     input: ["pdf"],
     keywords: ["unlock", "buka", "password", "sandi", "tidak bisa print"],
-    providers: { pdf24: `${P}buka-kunci-pdf` },
   },
   {
     id: "sensor-pdf",

@@ -1,7 +1,9 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import { Input } from "@/components/ui/field";
+import { Eye, EyeOff } from "lucide-react";
+import { IconButton } from "@/components/ui/button";
+import { Field, Input } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
@@ -91,6 +93,104 @@ export function NumberField({ label, value, onChange, min, max, step = 1, suffix
         </p>
       )}
     </div>
+  );
+}
+
+export function SliderField({
+  label,
+  value,
+  onChange,
+  min,
+  max,
+  step = 1,
+  suffix = "",
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  min: number;
+  max: number;
+  step?: number;
+  suffix?: string;
+}) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="flex justify-between text-sm">
+        <span className="font-semibold">{label}</span>
+        <span className="tabular text-muted-foreground">
+          {value}
+          {suffix}
+        </span>
+      </label>
+      <input
+        id={id}
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        aria-valuetext={`${value}${suffix}`}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="mt-1.5 w-full accent-[var(--primary-strong)]"
+      />
+    </div>
+  );
+}
+
+/**
+ * A password for a file. Hidden with a text style instead of type="password", so that the browser
+ * doesn't offer to remember it: this is often a computer that many people use.
+ */
+export function PasswordField({
+  label,
+  value,
+  onChange,
+  visible = false,
+  onVisible,
+  onEnter,
+  hint,
+  error,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  visible?: boolean;
+  /** Adds a button to show what is typed. */
+  onVisible?: (visible: boolean) => void;
+  onEnter?: () => void;
+  hint?: ReactNode;
+  error?: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <Field label={label} htmlFor={id} hint={hint} error={error}>
+      <div className="relative">
+        <Input
+          id={id}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) onEnter?.();
+          }}
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          maxLength={127}
+          aria-invalid={!!error}
+          aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
+          className={cn("h-10", onVisible && "pr-11", !visible && "[-webkit-text-security:disc]")}
+        />
+        {onVisible && (
+          <span className="absolute right-1 top-1/2 -translate-y-1/2">
+            <IconButton label={visible ? "Sembunyikan sandi" : "Lihat sandi"} size="sm" onClick={() => onVisible(!visible)}>
+              {visible ? <EyeOff /> : <Eye />}
+            </IconButton>
+          </span>
+        )}
+      </div>
+    </Field>
   );
 }
 

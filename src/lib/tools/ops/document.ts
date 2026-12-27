@@ -8,6 +8,7 @@ import {
   PDFRef,
   PDFStream,
   degrees,
+  type PDFFont,
   type PDFObject,
   type PDFPage,
 } from "@cantoo/pdf-lib";
@@ -36,7 +37,14 @@ export async function openPdf(bytes: Uint8Array): Promise<PDFDocument> {
   // A damaged file can open and only fail once its pages are read
   let count = 0;
   try {
-    count = doc.getPages().length;
+    const pages = doc.getPages();
+    count = pages.length;
+    // Pages may share one list of drawing instructions: adding to one would add to all of them
+    for (const { node } of pages) {
+      const contents = node.get(name("Contents"));
+      const list = contents instanceof PDFRef ? doc.context.lookup(contents) : null;
+      if (list instanceof PDFArray) node.set(name("Contents"), list.clone(doc.context));
+    }
   } catch {
     throw new ToolError("PDF ini rusak atau tidak bisa dibaca.", "broken");
   }
@@ -52,6 +60,16 @@ function hasPdfHeader(bytes: Uint8Array) {
 
 export function savePdf(doc: PDFDocument): Promise<Uint8Array> {
   return doc.save({ useObjectStreams: true, addDefaultPage: false, updateFieldAppearances: false, rewrite: true });
+}
+
+/**
+ * The built-in PDF fonts know Latin letters only, and pdf-lib writes "?" for everything else.
+ * Better to say so than to print question marks.
+ */
+export function requireLetters(font: PDFFont, text: string, what: string) {
+  const mark = font.encodeText("?").toString();
+  const unknown = [...new Set(text)].filter((c) => c !== "?" && font.encodeText(c).toString() === mark);
+  if (unknown.length) throw new ToolError(`${what} memuat karakter yang tidak didukung: ${unknown.slice(0, 5).join(" ")}. Pakai huruf, angka, dan tanda baca biasa.`);
 }
 
 const norm = (angle: number) => ((Math.round(angle / 90) * 90) % 360 + 360) % 360;

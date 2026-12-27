@@ -14,11 +14,13 @@ interface PageThumbProps {
   /** Longest side in CSS pixels to draw at. */
   detail?: number;
   onSize?: (size: { w: number; h: number }) => void;
+  /** Transparent paper, to lay over something else. */
+  clear?: boolean;
   className?: string;
 }
 
 /** A small picture of one page, drawn only when it is near the screen. Fills its square box. */
-export function PageThumb({ source, page, rotate = 0, detail = 220, onSize, className }: PageThumbProps) {
+export function PageThumb({ source, page, rotate = 0, detail = 220, onSize, clear = false, className }: PageThumbProps) {
   const box = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [near, setNear] = useState(false);
@@ -49,9 +51,11 @@ export function PageThumb({ source, page, rotate = 0, detail = 220, onSize, clas
         reportSize.current?.({ w: size.width, h: size.height });
         const ratio = Math.min(window.devicePixelRatio || 1, 2);
         const viewport = p.getViewport({ scale: (detail * ratio) / Math.max(size.width, size.height) });
+        // pdf.js would ask for one without transparency; the first request counts
+        if (clear) canvas.getContext("2d");
         canvas.width = Math.max(1, Math.round(viewport.width));
         canvas.height = Math.max(1, Math.round(viewport.height));
-        task = p.render({ canvas, viewport });
+        task = p.render({ canvas, viewport, background: clear ? "rgba(0,0,0,0)" : undefined });
         await task.promise;
         if (!cancelled) setDrawn(true);
       } catch {
@@ -62,17 +66,20 @@ export function PageThumb({ source, page, rotate = 0, detail = 220, onSize, clas
       cancelled = true;
       task?.cancel();
     };
-  }, [source, page, near, detail]);
+  }, [source, page, near, detail, clear]);
 
   return (
     <div ref={box} className={cn("relative aspect-square w-full", className)}>
       <canvas
+        // A canvas keeps the kind of paper it was first drawn with
+        key={clear ? "clear" : "paper"}
         ref={canvasRef}
         aria-hidden
         className={cn(
           // Out of the flow, so a tall page can't stretch the square it sits in
-          "absolute inset-0 m-auto max-h-full max-w-full bg-white shadow-sm ring-1 ring-black/10 transition-transform duration-200 ease-[var(--ease-out)] motion-reduce:transition-none",
-          !drawn && "h-full w-[70%] animate-pulse"
+          "absolute inset-0 m-auto max-h-full max-w-full transition-transform duration-200 ease-[var(--ease-out)] motion-reduce:transition-none",
+          !clear && "bg-white shadow-sm ring-1 ring-black/10",
+          !drawn && !clear && "h-full w-[70%] animate-pulse"
         )}
         style={rotate ? { transform: `rotate(${rotate}deg)` } : undefined}
       />

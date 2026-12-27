@@ -1,6 +1,6 @@
 # Rencana: semua alat dokumen berjalan di wert sendiri
 
-Disusun 27 Desember 2026. Status: **disetujui. Fase 0 dan 1 selesai 27 Desember 2026**, kecuali uji coba server konversi dan wilayah server (lihat bagian 3).
+Disusun 27 Desember 2026. Status: **disetujui. Fase 0 dan 1 selesai 27 Desember 2026, Fase 2 selesai 28 Desember 2026** (16 dari 30 alat sudah di wert), kecuali uji coba server konversi dan wilayah server (lihat bagian 3).
 
 ## 1. Tujuan
 
@@ -187,7 +187,7 @@ Tabel `conversion_jobs` dan bucket `derived` sudah ada tetapi belum dipakai. Tab
 |---|---|---|
 | **0. Perbaikan dasar** (selesai, tanpa uji Gotenberg) | Lima temuan di bagian 3; uji coba Gotenberg dengan 5 dokumen nyata | PDF tampil di Chrome 120; worker pdf.js di-cache; waktu dan biaya konversi terukur |
 | **1. Fondasi + 9 alat** (selesai) | Kerangka alat, registry, worker; gabung, pisah, ambil, hapus, putar, urutkan, nomor halaman, foto ke PDF, kompres | 9 alat lulus uji; hasil bisa disimpan ke halaman dan dicetak |
-| **2. 7 alat** | Tumpuk, tanda air, PDF ke gambar, ambil gambar, kunci, buka kunci, optimalkan web | PDF terkunci ditolak tanpa sandi oleh Chrome dan Acrobat |
+| **2. 7 alat** (selesai, belum diuji di Acrobat) | Tumpuk, tanda air, PDF ke gambar, ambil gambar, kunci, buka kunci, optimalkan web | PDF terkunci ditolak tanpa sandi oleh Chrome dan Acrobat |
 | **3. 5 alat** | Tanda tangan, sensor, sunting, bandingkan, OCR | Teks yang disensor tidak bisa dicari, disalin, atau ditemukan di isi file |
 | **4. 6 alat server** | Word, PowerPoint, Excel, web, file lain, PDF/A | Jumlah halaman sama pada ≥ 95% dokumen uji (kriteria PRD bagian 14) |
 | **5. 3 alat** | PDF ke Word, PowerPoint, Excel | Kemiripan Mode Presisi ≥ 0,90 (kriteria PRD); tabel bergaris masuk sel yang benar |

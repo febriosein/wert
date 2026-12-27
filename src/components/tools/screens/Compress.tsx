@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { usePdfSources } from "@/hooks/usePdfSources";
-import { drawPages } from "@/lib/tools/engine/raster";
+import { pageImages } from "@/lib/tools/engine/raster";
 import type { LevelName } from "@/lib/tools/ops/compress";
 import { runJob } from "@/lib/tools/run";
 import type { PdfSource } from "@/lib/tools/source";
@@ -57,7 +57,7 @@ function Compress({ source, job, start, cancel }: ScreenProps & { source: PdfSou
       const steps = targetBytes ? PICTURE_STEPS : [PICTURE_STEPS[PICTURE_LEVEL[level]]];
       let bytes: Uint8Array | null = null;
       for (const [i, step] of steps.entries()) {
-        const pages = await drawPages(source.doc, { ...step, gray }, (f) => progress((i + f * 0.9) / steps.length), signal);
+        const pages = await pageImages(source.doc, { ...step, gray }, (f) => progress((i + f * 0.9) / steps.length), signal);
         bytes = await runJob("fromImages", { pages }, { signal });
         if (targetBytes && bytes.length <= targetBytes) break;
       }

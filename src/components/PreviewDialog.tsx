@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import {
   X,
+  LockOpen,
   Printer,
   Download,
   ExternalLink,
@@ -43,15 +44,15 @@ const LOGOUT_SECONDS = 60;
 /** Kinds shown as an HTML document in a sandboxed frame (and printed from it). */
 const DOC_KINDS = new Set(["doc", "sheet", "slide"]);
 
+const isLocked = (err: unknown) => err instanceof Error && /password/i.test(`${err.name} ${err.message}`);
+
 function previewErrorMessage(err: unknown) {
   if (err instanceof PreviewHttpError) {
     if (err.status === 401) return "Sesimu sudah berakhir. Buka lagi halamanmu untuk melihat file ini.";
     if (err.status === 404) return "File ini sudah tidak ada.";
     if (err.status === 410) return "File ini sudah kedaluwarsa dan dihapus.";
   }
-  if (err instanceof Error && /password/i.test(`${err.name} ${err.message}`)) {
-    return "PDF ini dikunci dengan kata sandi, jadi tidak bisa ditampilkan di sini.";
-  }
+  if (isLocked(err)) return "PDF ini dikunci dengan sandi, jadi tidak bisa ditampilkan di sini.";
   if (err instanceof Error && /^(Bukan file|Tidak ada lembar|Presentasi ini)/.test(err.message)) return err.message;
   return "Pratinjau tidak bisa ditampilkan.";
 }
@@ -71,6 +72,7 @@ function PreviewPanel({ file, onClose, autoPrint }: { file: FileItem; onClose: (
   const [rotation, setRotation] = useState(0);
   const [viewState, setViewState] = useState<"loading" | "ready" | "error">("loading");
   const [errorText, setErrorText] = useState("");
+  const [locked, setLocked] = useState(false);
   const [docHtml, setDocHtml] = useState<string | null>(null);
   const [zipEntries, setZipEntries] = useState<ZipEntry[] | null>(null);
   const printFrameRef = useRef<HTMLIFrameElement>(null);
@@ -90,6 +92,7 @@ function PreviewPanel({ file, onClose, autoPrint }: { file: FileItem; onClose: (
 
   const fail = useCallback((err: unknown) => {
     setErrorText(previewErrorMessage(err));
+    setLocked(isLocked(err));
     setViewState("error");
   }, []);
 
@@ -358,10 +361,19 @@ function PreviewPanel({ file, onClose, autoPrint }: { file: FileItem; onClose: (
               <div className="max-w-sm text-center" role="alert">
                 <AlertCircle className="mx-auto size-10 text-danger-text" aria-hidden />
                 <p className="mt-3 font-semibold">{errorText || "Pratinjau tidak bisa ditampilkan."}</p>
-                <p className="mt-1 text-sm text-muted-foreground">Kamu tetap bisa mengunduh file aslinya lalu membukanya.</p>
-                <ButtonLink href={downloadUrl} variant="secondary" className="mt-4" icon={<Download />}>
-                  Unduh file
-                </ButtonLink>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {locked ? "Kalau tahu sandinya, buka dulu kuncinya supaya bisa dilihat dan dicetak." : "Kamu tetap bisa mengunduh file aslinya lalu membukanya."}
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {locked && (
+                    <ButtonLink href={`/alat/buka-kunci-pdf?file=${file.id}`} icon={<LockOpen />}>
+                      Buka kunci
+                    </ButtonLink>
+                  )}
+                  <ButtonLink href={downloadUrl} variant="secondary" icon={<Download />}>
+                    Unduh file
+                  </ButtonLink>
+                </div>
               </div>
             </div>
           ) : isImage ? (

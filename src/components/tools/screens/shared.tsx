@@ -2,18 +2,19 @@ import type { ReactNode } from "react";
 import { FileText, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/field";
+import type { OpenError } from "@/hooks/usePdfSources";
 import type { PdfSource } from "@/lib/tools/source";
 import { formatBytes } from "@/lib/utils";
 import { UnlockLink } from "../Workbench";
 
 /** What to show while a file opens, or when it couldn't be opened. */
-export function Opening({ opening, errors, empty }: { opening: boolean; errors: { message: string; locked: boolean }[]; empty: boolean }) {
+export function Opening({ opening, errors, empty }: { opening: boolean; errors: OpenError[]; empty: boolean }) {
   return (
     <>
       {errors.map((e, i) => (
         <InlineAlert key={i} className="mb-4">
           {e.message}
-          {e.locked && <UnlockLink />}
+          {e.locked && <UnlockLink file={e.locked} />}
         </InlineAlert>
       ))}
       {opening && (

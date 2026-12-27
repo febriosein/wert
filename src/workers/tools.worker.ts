@@ -2,16 +2,22 @@ import qpdfPackage from "@neslinesli93/qpdf-wasm/package.json";
 import { compressPdf, pdfFromPageImages, type ImageCodec } from "@/lib/tools/ops/compress";
 import { arrangePages, mergePages } from "@/lib/tools/ops/document";
 import { ToolError, type Progress } from "@/lib/tools/ops/errors";
+import { findImages } from "@/lib/tools/ops/extract";
 import { photosToPdf, sniffImage, type PhotoInput } from "@/lib/tools/ops/images";
 import { addPageNumbers } from "@/lib/tools/ops/numbers";
+import { overlayPdf } from "@/lib/tools/ops/overlay";
+import { lockPdf, unlockPdf } from "@/lib/tools/ops/secure";
 import { splitPdf } from "@/lib/tools/ops/split";
-import { SQUEEZE, runQpdf } from "@/lib/tools/engine/qpdf";
+import { addWatermark } from "@/lib/tools/ops/watermark";
+import { forWeb } from "@/lib/tools/ops/web";
+import { SQUEEZE, runQpdf, type Qpdf } from "@/lib/tools/engine/qpdf";
 import type { JobName, JobReply, JobRequest, Jobs } from "@/lib/tools/jobs";
 
 /** Runs one tool job off the page's own thread, so the page keeps responding. */
 
-const squeeze = (bytes: Uint8Array) =>
-  runQpdf(bytes, SQUEEZE, new URL(`/vendor/qpdf-${qpdfPackage.version}/qpdf.wasm`, self.location.origin).href);
+const qpdf: Qpdf = (bytes, args, extra) =>
+  runQpdf(bytes, args, new URL(`/vendor/qpdf-${qpdfPackage.version}/qpdf.wasm`, self.location.origin).href, extra);
+const squeeze = (bytes: Uint8Array) => qpdf(bytes, SQUEEZE);
 
 const codec: ImageCodec = {
   async toJpeg(source, width, height, quality) {
@@ -23,15 +29,18 @@ const codec: ImageCodec = {
   },
 };
 
-async function encode(picture: ImageBitmap, width: number, height: number, quality: number): Promise<Uint8Array> {
+/** A picture as JPEG, or as PNG when no quality is given. */
+async function encode(picture: ImageBitmap, width: number, height: number, quality?: number): Promise<Uint8Array> {
   const canvas = new OffscreenCanvas(width, height);
   const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#fff"; // JPEG has no transparency
-  ctx.fillRect(0, 0, width, height);
+  if (quality !== undefined) {
+    ctx.fillStyle = "#fff"; // JPEG has no transparency
+    ctx.fillRect(0, 0, width, height);
+  }
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(picture, 0, 0, width, height);
   picture.close();
-  const blob = await canvas.convertToBlob({ type: "image/jpeg", quality });
+  const blob = await canvas.convertToBlob(quality === undefined ? { type: "image/png" } : { type: "image/jpeg", quality });
   return new Uint8Array(await blob.arrayBuffer());
 }
 
@@ -59,6 +68,20 @@ async function readPhoto({ bytes, name }: Jobs["readPhoto"]["input"]): Promise<P
   }
 }
 
+/** Longest side of a picture used as a watermark: 190 dots per inch across A4. */
+const MARK_SIDE = 1600;
+
+async function readMark({ bytes, name }: Jobs["readMark"]["input"]): Promise<Jobs["readMark"]["output"]> {
+  const kind = sniffImage(bytes);
+  if (!kind) throw new ToolError(`"${name}" bukan gambar yang bisa dibaca.`, "broken");
+  const picture = await decodePhoto(bytes).catch(() => null);
+  if (!picture) throw new ToolError(`"${name}" tidak bisa dibuka. Simpan ulang sebagai PNG atau JPG lalu coba lagi.`, "broken");
+  const scale = Math.min(1, MARK_SIDE / Math.max(picture.width, picture.height));
+  const [width, height] = [picture.width, picture.height].map((v) => Math.max(1, Math.round(v * scale)));
+  const photo = kind === "jpeg" || kind === "heic" || kind === "bmp";
+  return { name, kind: photo ? "jpeg" : "png", bytes: await encode(picture, width, height, photo ? 0.9 : undefined), width, height };
+}
+
 /** A smaller copy of a photo, already turned upright. Keeps the original when that is smaller. */
 async function compactPhoto(photo: PhotoInput): Promise<PhotoInput> {
   const picture = await decodePhoto(photo.bytes).catch(() => null);
@@ -84,6 +107,13 @@ const run: { [K in JobName]: (input: Jobs[K]["input"], progress: Progress) => Pr
   },
   compress: ({ bytes, options }, progress) => compressPdf(bytes, options, codec, squeeze, progress),
   fromImages: ({ pages }) => pdfFromPageImages(pages, squeeze),
+  overlay: ({ base, other, options }) => overlayPdf(base, other, options, qpdf),
+  watermark: ({ bytes, options }, progress) => addWatermark(bytes, options, progress),
+  readMark,
+  findImages: ({ bytes }, progress) => findImages(bytes, progress),
+  lock: ({ bytes, options }) => lockPdf(bytes, options, qpdf),
+  unlock: ({ bytes, password }) => unlockPdf(bytes, password, qpdf),
+  web: ({ bytes }) => forWeb(bytes, qpdf),
 };
 
 const reply = (message: JobReply) => self.postMessage(message);

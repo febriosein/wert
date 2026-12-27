@@ -33,6 +33,13 @@ const SETUPS: Record<string, Setup> = {
   "pisah-pdf": { ...onePdf, Screen: lazy(() => import("./screens/Split")) },
   "nomor-halaman": { ...onePdf, Screen: lazy(() => import("./screens/Numbers")) },
   "kompres-pdf": { ...onePdf, Screen: lazy(() => import("./screens/Compress")) },
+  "pdf-ke-jpg": { ...onePdf, Screen: lazy(() => import("./screens/ToImages")) },
+  "ekstrak-gambar": { ...onePdf, Screen: lazy(() => import("./screens/Extract")) },
+  "tanda-air": { ...onePdf, Screen: lazy(() => import("./screens/Watermark")) },
+  "optimasi-web": { ...onePdf, Screen: lazy(() => import("./screens/Web")) },
+  "kunci-pdf": { ...onePdf, Screen: lazy(() => import("./screens/Lock")) },
+  "buka-kunci-pdf": { ...onePdf, Screen: lazy(() => import("./screens/Unlock")) },
+  "tumpuk-pdf": { ...onePdf, Screen: lazy(() => import("./screens/Overlay")), multiple: true, what: "dua PDF" },
   "gabung-pdf": {
     Screen: lazy(() => import("./screens/Merge")),
     accept: ".pdf,.jpg,.jpeg,.png,.heic,.webp",
@@ -127,7 +134,7 @@ export function ToolPage({ slug }: { slug: string }) {
               </Suspense>
             </div>
             {state.status === "done" && (
-              <ResultPanel result={state.result} toolId={slug} origin={files.length === 1 ? files[0].origin : undefined} onAdjust={reset} onRestart={restart} />
+              <ResultPanel result={state.result} toolId={slug} origin={state.result.origin === undefined && files.length === 1 ? files[0].origin : (state.result.origin ?? undefined)} onAdjust={reset} onRestart={restart} />
             )}
           </>
         )}

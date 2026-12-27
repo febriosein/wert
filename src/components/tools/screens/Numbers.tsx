@@ -8,7 +8,7 @@ import type { NumberFont, NumberOptions } from "@/lib/tools/ops/numbers";
 import { runJob } from "@/lib/tools/run";
 import type { PdfSource } from "@/lib/tools/source";
 import { cn } from "@/lib/utils";
-import { PageThumb } from "../PageThumb";
+import { PageStage } from "../PageStage";
 import { Workbench } from "../Workbench";
 import { NumberField, SelectField } from "../controls";
 import { FileLine, Opening } from "./shared";
@@ -37,7 +37,6 @@ function Numbers({ source, job, start, cancel }: ScreenProps & { source: PdfSour
   const [to, setTo] = useState(total);
   const [startAt, setStartAt] = useState(1);
   const [shown, setShown] = useState(0);
-  const [paper, setPaper] = useState<{ w: number; h: number } | null>(null);
 
   const last = formatNumber(startAt + Math.max(0, to - from), style);
   const textFor = (page: number) => pattern.replaceAll("{n}", formatNumber(startAt + page - (from - 1), style)).replaceAll("{total}", last);
@@ -142,39 +141,26 @@ function Numbers({ source, job, start, cancel }: ScreenProps & { source: PdfSour
       }
     >
       <FileLine source={source} />
-      <div className="mx-auto max-w-[34rem]">
-        <div className="relative [container-type:inline-size]">
-          <PageThumb source={source} page={page} detail={760} onSize={setPaper} />
-          {paper && numbered && (
-            // Same geometry as the finished PDF: the sheet is centred in a square as wide as its longest side
-            <div
-              className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
-              style={{ width: `${(paper.w / Math.max(paper.w, paper.h)) * 100}%`, height: `${(paper.h / Math.max(paper.w, paper.h)) * 100}%` }}
-            >
+      <PageStage source={source} page={page} onPage={setShown} note={numbered ? `Nomor ${formatNumber(startAt + page - (from - 1), style)}` : "Tanpa nomor"}>
+        {(paper) => {
+          const side100 = Math.max(paper.w, paper.h) / 100;
+          return (
+            numbered && (
               <span
                 className="absolute whitespace-pre leading-none text-black"
                 style={{
                   fontFamily: FONT_CSS[font],
-                  fontSize: `${(size / Math.max(paper.w, paper.h)) * 100}cqw`,
-                  [vertical === "bawah" ? "bottom" : "top"]: `${((mm(margin) - (vertical === "bawah" ? size * 0.2 : size * 0.12)) / Math.max(paper.w, paper.h)) * 100}cqw`,
-                  ...(side === "tengah" ? { left: "50%", transform: "translateX(-50%)" } : { [side === "kiri" ? "left" : "right"]: `${(mm(margin) / Math.max(paper.w, paper.h)) * 100}cqw` }),
+                  fontSize: `${size / side100}cqw`,
+                  [vertical === "bawah" ? "bottom" : "top"]: `${(mm(margin) - (vertical === "bawah" ? size * 0.2 : size * 0.12)) / side100}cqw`,
+                  ...(side === "tengah" ? { left: "50%", transform: "translateX(-50%)" } : { [side === "kiri" ? "left" : "right"]: `${mm(margin) / side100}cqw` }),
                 }}
               >
                 {textFor(page)}
               </span>
-            </div>
-          )}
-        </div>
-        {total > 1 && (
-          <div className="mt-4">
-            <label htmlFor="contoh" className="flex justify-between text-sm">
-              <span className="font-semibold">Contoh di halaman {page + 1}</span>
-              <span className="text-muted-foreground">{numbered ? `Nomor ${formatNumber(startAt + page - (from - 1), style)}` : "Tanpa nomor"}</span>
-            </label>
-            <input id="contoh" type="range" min={0} max={total - 1} value={page} onChange={(e) => setShown(Number(e.target.value))} className="mt-2 w-full accent-[var(--primary-strong)]" />
-          </div>
-        )}
-      </div>
+            )
+          );
+        }}
+      </PageStage>
     </Workbench>
   );
 }
