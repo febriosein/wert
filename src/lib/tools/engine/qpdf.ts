@@ -1,5 +1,5 @@
 import createModule from "@neslinesli93/qpdf-wasm";
-import { ToolError } from "../ops/errors";
+import { ToolError, wrongPassword } from "../ops/errors";
 
 /** Runs qpdf on a PDF. `args` are its command-line options; `extra` adds more files, by path. */
 export type Qpdf = (input: Uint8Array, args: string[], extra?: Record<string, Uint8Array>) => Promise<Uint8Array>;
@@ -34,11 +34,17 @@ interface MoreFS {
 
 export class QpdfError extends Error {}
 
+const WRONG_PASSWORD = /invalid password/i;
+const UNKNOWN_LOCK = /unsupported (encryption|security)|unknown encryption/i;
+
+/** Whether qpdf stumbled over the file itself, not over its lock. */
+export const isDamaged = (err: unknown) => err instanceof QpdfError && !WRONG_PASSWORD.test(err.message) && !UNKNOWN_LOCK.test(err.message);
+
 /** qpdf's own message as one for the user. */
 export function readable(err: unknown): unknown {
   if (!(err instanceof QpdfError)) return err;
-  if (/invalid password/i.test(err.message)) return new ToolError("Sandinya salah. Periksa huruf besar dan kecilnya, lalu coba lagi.", "input");
-  if (/unsupported (encryption|security)|unknown encryption/i.test(err.message)) return new ToolError("Jenis kunci PDF ini belum didukung.", "broken");
+  if (WRONG_PASSWORD.test(err.message)) return wrongPassword();
+  if (UNKNOWN_LOCK.test(err.message)) return new ToolError("Jenis kunci PDF ini belum didukung.", "broken");
   return new ToolError("PDF ini rusak atau tidak bisa dibaca.", "broken");
 }
 

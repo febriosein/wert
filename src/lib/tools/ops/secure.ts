@@ -1,5 +1,6 @@
-import { readable, type Qpdf } from "../engine/qpdf";
+import type { Qpdf } from "../engine/qpdf";
 import { ToolError } from "./errors";
+import { runOnAny } from "./repair";
 
 export interface LockOptions {
   /** Asked for when the PDF is opened. */
@@ -31,14 +32,10 @@ export async function lockPdf(bytes: Uint8Array, o: LockOptions, qpdf: Qpdf): Pr
     `--modify=${o.modify ? "all" : "none"}`,
     "--",
   ];
-  return qpdf(bytes, args).catch((err) => {
-    throw readable(err);
-  });
+  return runOnAny(qpdf, bytes, args);
 }
 
 /** Removes the lock with the password the user knows. Leave it out for PDFs that only carry restrictions. */
 export async function unlockPdf(bytes: Uint8Array, password: string, qpdf: Qpdf): Promise<Uint8Array> {
-  return qpdf(bytes, [`--password=${password}`, "--decrypt"]).catch((err) => {
-    throw readable(err);
-  });
+  return runOnAny(qpdf, bytes, [`--password=${password}`, "--decrypt"], { password });
 }

@@ -10,5 +10,7 @@ export class ToolError extends Error {
 
 export type ToolErrorCode = "input" | "locked" | "broken";
 
+export const wrongPassword = () => new ToolError("Sandinya salah. Periksa huruf besar dan kecilnya, lalu coba lagi.", "input");
+
 /** Reports work done so far, 0–1. */
 export type Progress = (fraction: number) => void;

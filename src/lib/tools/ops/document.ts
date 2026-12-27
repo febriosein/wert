@@ -12,13 +12,13 @@ import {
   type PDFObject,
   type PDFPage,
 } from "@cantoo/pdf-lib";
-import { ToolError } from "./errors";
+import { ToolError, wrongPassword } from "./errors";
 import { PAPER, type PaperName } from "./pages";
 
 const name = (s: string) => PDFName.of(s);
 
 /** Opens a PDF for editing. PDFs that only restrict printing or copying open without a password. */
-export async function openPdf(bytes: Uint8Array): Promise<PDFDocument> {
+export async function openPdf(bytes: Uint8Array, password = ""): Promise<PDFDocument> {
   if (!hasPdfHeader(bytes)) throw new ToolError("File ini bukan PDF.", "broken");
   const options = { updateMetadata: false, throwOnInvalidObject: false } as const;
   let doc: PDFDocument;
@@ -29,8 +29,9 @@ export async function openPdf(bytes: Uint8Array): Promise<PDFDocument> {
       throw new ToolError("PDF ini rusak atau tidak bisa dibaca.", "broken");
     }
     try {
-      doc = await PDFDocument.load(bytes, { ...options, password: "" });
-    } catch {
+      doc = await PDFDocument.load(bytes, { ...options, password });
+    } catch (locked) {
+      if (password) throw /password/i.test(String((locked as Error)?.message)) ? wrongPassword() : new ToolError("PDF ini rusak atau tidak bisa dibaca.", "broken");
       throw new ToolError("PDF ini dikunci dengan sandi. Buka kuncinya dulu, lalu coba lagi.", "locked");
     }
   }

@@ -22,7 +22,15 @@ import { SQUEEZE, runQpdf } from "../src/lib/tools/engine/qpdf.ts";
 import { formatNumber, formatPages, parsePages, parseRanges } from "../src/lib/tools/ops/pages.ts";
 
 const wasm = createRequire(import.meta.url).resolve("@neslinesli93/qpdf-wasm").replace(/qpdf\.js$/, "qpdf.wasm");
-const qpdf = (bytes, args, extra) => runQpdf(bytes, args, wasm, extra);
+const qpdf = async (bytes, args, extra) => {
+  const before = process.exitCode;
+  try {
+    return await runQpdf(bytes, args, wasm, extra);
+  } finally {
+    // In Node, qpdf sets the exit code of the whole process, also for failures a test expects
+    process.exitCode = before;
+  }
+};
 const squeeze = (bytes) => qpdf(bytes, SQUEEZE);
 const fonts = join(process.cwd(), "node_modules", "pdfjs-dist", "standard_fonts") + "/";
 
@@ -499,6 +507,50 @@ test("ambil gambar: ikon sewarna dengan bentuk berbeda tidak dianggap kembar", a
     page.drawImage(await doc.embedPng(png), { x: 0, y: 0, width: 64, height: 64 });
   }
   assert.equal((await findImages(await doc.save())).images.length, 2);
+});
+
+/** Small damage that browsers open without a word. */
+const DAMAGE = {
+  "posisi indeks salah": (s) => s.replace(/startxref\n\d+/, "startxref\n7"),
+  "ujung terpotong": (s) => s.slice(0, s.lastIndexOf("startxref")),
+  "sampah di belakang": (s) => s + "\n<html>".repeat(300),
+  "indeks bergeser": (s) => s.replace(/\nendobj/g, "\r\nendobj"),
+  "panjang isi salah": (s) => s.replace(/\/Length (\d+)/, (_, n) => `/Length ${Number(n) + 7}`),
+  "endstream menempel": (s) => s.replace(/endstream\nendobj/g, "endstreamendobj"),
+};
+const damaged = (bytes, how) => Uint8Array.from(Buffer.from(DAMAGE[how](Buffer.from(bytes).toString("latin1")), "latin1"));
+
+test("PDF cacat ringan: tetap bisa dikunci, dioptimalkan, dan ditumpuk, isinya utuh", async () => {
+  const doc = await PDFDocument.load(await sample(3));
+  const good = await doc.save({ useObjectStreams: false });
+  const texts = async (bytes, password) => (await read(bytes, password)).map((p) => p.text);
+  const expected = await texts(good);
+  for (const how of Object.keys(DAMAGE)) {
+    const bad = damaged(good, how);
+    assert.notDeepEqual(Buffer.from(bad), Buffer.from(good), how);
+    await assert.rejects(qpdf(bad, []), undefined, `${how}: contoh ini harus ditolak qpdf, kalau tidak tesnya tidak menguji apa-apa`);
+    assert.deepEqual(await texts(await forWeb(bad, qpdf)), expected, how);
+    const locked = await lockPdf(bad, { password: "Kopi 1", print: true, copy: true, modify: true }, qpdf);
+    await assert.rejects(read(locked), { name: "PasswordException" }, how);
+    assert.deepEqual(await texts(locked, "Kopi 1"), expected, how);
+    const laid = { layer: "atas", pages: [0, 1, 2], then: "terakhir" };
+    assert.equal((await read(await overlayPdf(bad, good, laid, qpdf))).length, 3, how);
+    assert.equal((await read(await overlayPdf(good, bad, laid, qpdf))).length, 3, how);
+  }
+  await assert.rejects(forWeb(good.slice(0, 200), qpdf), { name: "ToolError", code: "broken" });
+  // A page that can't be read must not just disappear
+  const s = Buffer.from(good).toString("latin1");
+  const at = s.lastIndexOf(" 0 obj", s.indexOf("/Type /Page\n"));
+  await assert.rejects(forWeb(Uint8Array.from(Buffer.from(`${s.slice(0, at)}#####${s.slice(at + 5)}`, "latin1")), qpdf), /halaman yang tidak bisa dibaca/);
+});
+
+test("PDF terkunci yang cacat ringan: terbuka dengan sandinya, sandi salah tetap ditolak", async () => {
+  for (const how of ["posisi indeks salah", "sampah di belakang"]) {
+    const bad = damaged(await lockPdf(await sample(2), { password: "Kopi 1é", print: false, copy: true, modify: true }, qpdf), how);
+    const free = await read(await unlockPdf(bad, "Kopi 1é", qpdf));
+    assert.equal(free.length, 2, how);
+    await assert.rejects(unlockPdf(bad, "kopi 1é", qpdf), /Sandinya salah/, how);
+  }
 });
 
 test("ukuran cetak ditulis ke JPG dan PNG", async () => {

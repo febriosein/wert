@@ -1,13 +1,12 @@
-import { readable, type Qpdf } from "../engine/qpdf";
+import type { Qpdf } from "../engine/qpdf";
+import { runOnAny } from "./repair";
 
 /**
  * Orders the file so that a browser can show the first page while the rest is still coming in
  * ("linearized", or "fast web view" in Acrobat). Nothing visible changes.
  */
 export async function forWeb(bytes: Uint8Array, qpdf: Qpdf): Promise<Uint8Array> {
-  return qpdf(bytes, ["--linearize", "--object-streams=generate"]).catch((err) => {
-    throw readable(err);
-  });
+  return runOnAny(qpdf, bytes, ["--linearize", "--object-streams=generate"]);
 }
 
 /** Whether a PDF is ordered that way already. Editing a file afterwards undoes it: its length no longer matches. */

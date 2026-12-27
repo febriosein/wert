@@ -1,6 +1,7 @@
-import { readable, type Qpdf } from "../engine/qpdf";
+import type { Qpdf } from "../engine/qpdf";
 import { ToolError } from "./errors";
 import { formatPages } from "./pages";
+import { runOnAny } from "./repair";
 
 export interface OverlayOptions {
   /** On top of the document, or behind it. */
@@ -35,7 +36,5 @@ export async function overlayPdf(base: Uint8Array, other: Uint8Array, o: Overlay
     "--",
     "--object-streams=generate",
   ];
-  return qpdf(base, args, { "/other.pdf": other }).catch((err) => {
-    throw readable(err);
-  });
+  return runOnAny(qpdf, base, args, { extra: { "/other.pdf": other } });
 }
