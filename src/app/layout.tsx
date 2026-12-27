@@ -16,8 +16,13 @@ const bricolage = Bricolage_Grotesque({
   display: "swap",
 });
 
+// A localhost address left in the deployment's settings must never become the canonical one
+const configuredUrl = process.env.NEXT_PUBLIC_APP_URL;
+const isLocal = !configuredUrl || /\/\/(localhost|127\.0\.0\.1)/.test(configuredUrl);
+const siteUrl = isLocal && process.env.NODE_ENV === "production" ? "https://wert.web.id" : configuredUrl || "http://localhost:3000";
+
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://wert.web.id"),
+  metadataBase: new URL(siteUrl),
   title: {
     default: "wert.web.id — Cetak tugas di fotokopian tanpa WhatsApp",
     template: "%s · wert.web.id",
