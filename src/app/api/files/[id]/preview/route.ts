@@ -15,7 +15,34 @@ const RAW_TYPES: Record<string, string> = {
   zip: "application/zip",
 };
 
+const IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "webp", "gif"]);
+const STORAGE_ERROR = "Gagal mengambil file dari penyimpanan.";
+
 const inlineDisposition = (name: string) => contentDisposition("inline", name);
+
+/**
+ * Passes a stored file through without holding it in memory. Streaming matters on Vercel: a
+ * function's response is limited to 4.5 MB unless it is streamed. Range requests (the browser's
+ * own PDF viewer) are answered by the storage itself.
+ */
+async function streamStored(storageKey: string, range: string | null, headers: Headers) {
+  const { data: signed, error } = await supabaseAdmin.storage.from("uploads").createSignedUrl(storageKey, 60);
+  if (error || !signed?.signedUrl) return NextResponse.json({ error: STORAGE_ERROR }, { status: 502 });
+
+  // identity: a compressed answer would no longer match the Content-Length and Range passed on
+  const stored = await fetch(signed.signedUrl, {
+    headers: { "Accept-Encoding": "identity", ...(range ? { Range: range } : {}) },
+    cache: "no-store",
+  });
+  if (!stored.ok && stored.status !== 416) return NextResponse.json({ error: STORAGE_ERROR }, { status: 502 });
+
+  headers.set("Accept-Ranges", "bytes");
+  for (const name of ["content-length", "content-range"]) {
+    const value = stored.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  return new NextResponse(stored.body, { status: stored.status, headers });
+}
 
 /**
  * GET /api/files/[id]/preview: same-origin preview data for the file page.
@@ -55,69 +82,45 @@ export async function GET(req: NextRequest, { params }: RouteProps) {
 
     const ext = String(file.ext || "").toLowerCase().replace(/^\./, "");
 
+    const headers = new Headers();
+    headers.set("Cache-Control", NO_STORE);
+    headers.set("Content-Disposition", inlineDisposition(file.display_name || `file.${ext}`));
+
+    // 1. Files the page or browser reads as they are (PDF, common images, Excel, PowerPoint, ZIP)
+    if (!["heic", "heif", "docx"].includes(ext)) {
+      const imageType = ext === "jpg" ? "image/jpeg" : `image/${ext}`;
+      const type = ext === "pdf" ? "application/pdf" : IMAGE_EXTS.has(ext) ? imageType : RAW_TYPES[ext] || file.mime;
+      headers.set("Content-Type", type || "application/octet-stream");
+      return await streamStored(file.storage_key, req.headers.get("range"), headers);
+    }
+
     const { data: fileBlob, error: downloadError } = await supabaseAdmin.storage
       .from("uploads")
       .download(file.storage_key);
 
     if (downloadError || !fileBlob) {
-      return NextResponse.json({ error: "Gagal mengambil file dari penyimpanan." }, { status: 502 });
+      return NextResponse.json({ error: STORAGE_ERROR }, { status: 502 });
     }
 
     const buffer = Buffer.from(await fileBlob.arrayBuffer());
-    const headers = new Headers();
-    headers.set("Cache-Control", NO_STORE);
-    headers.set("Content-Disposition", inlineDisposition(file.display_name || `file.${ext}`));
 
-    // 1. PDF, with Range support (the browser's own viewer and "Tab baru" use it)
-    if (ext === "pdf") {
-      const totalSize = buffer.length;
-      headers.set("Content-Type", "application/pdf");
-      headers.set("Accept-Ranges", "bytes");
-
-      const match = req.headers.get("range")?.match(/bytes=(\d+)-(\d*)/);
-      if (match) {
-        const start = parseInt(match[1], 10);
-        const end = Math.min(match[2] ? parseInt(match[2], 10) : totalSize - 1, totalSize - 1);
-        if (start > end || start >= totalSize) {
-          headers.set("Content-Range", `bytes */${totalSize}`);
-          return new NextResponse(null, { status: 416, headers });
-        }
-        const chunk = buffer.subarray(start, end + 1);
-        headers.set("Content-Range", `bytes ${start}-${end}/${totalSize}`);
-        headers.set("Content-Length", String(chunk.length));
-        return new NextResponse(chunk, { status: 206, headers });
-      }
-
-      headers.set("Content-Length", String(totalSize));
-      return new NextResponse(buffer, { status: 200, headers });
-    }
-
-    // 2. Images the browser can show directly
-    if (["jpg", "jpeg", "png", "webp", "gif"].includes(ext)) {
-      headers.set("Content-Type", file.mime || (ext === "png" ? "image/png" : "image/jpeg"));
-      headers.set("Content-Length", String(buffer.length));
-      return new NextResponse(buffer, { status: 200, headers });
-    }
-
-    // 3. HEIC/HEIF photos: convert to JPEG so every browser can show and print them
+    // 2. HEIC/HEIF photos: convert to JPEG so every browser can show and print them
     if (ext === "heic" || ext === "heif") {
       const convert = (await import("heic-convert")).default;
       const converted = await convert({ buffer, format: "JPEG", quality: 0.88 });
       // A fresh Uint8Array copy is always a valid response body, whatever convert() returned.
       const jpeg = new Uint8Array(Buffer.isBuffer(converted) ? converted : new Uint8Array(converted));
       headers.set("Content-Type", "image/jpeg");
-      headers.set("Content-Length", String(jpeg.length));
       headers.set("Content-Disposition", inlineDisposition(`${(file.display_name || "foto").replace(/\.[^.]+$/, "")}.jpg`));
-      return new NextResponse(jpeg, { status: 200, headers });
+      return new NextResponse(new Blob([jpeg]).stream(), { status: 200, headers });
     }
 
-    // 4. Word: styled HTML, A4-like page
-    if (ext === "docx") {
-      const mammoth = (await import("mammoth")).default;
-      const { value: htmlContent } = await mammoth.convertToHtml({ buffer });
-      const title = String(file.display_name || "Dokumen").replace(/[<>&"]/g, "");
+    // 3. Word: styled HTML, A4-like page
+    const mammoth = (await import("mammoth")).default;
+    const { value: htmlContent } = await mammoth.convertToHtml({ buffer });
+    const title = String(file.display_name || "Dokumen").replace(/[<>&"]/g, "");
 
-      const styledHtml = `<!DOCTYPE html>
+    const styledHtml = `<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="utf-8">
@@ -164,14 +167,8 @@ export async function GET(req: NextRequest, { params }: RouteProps) {
 </body>
 </html>`;
 
-      headers.set("Content-Type", "text/html; charset=utf-8");
-      return new NextResponse(styledHtml, { status: 200, headers });
-    }
-
-    // 5. Excel, PowerPoint, ZIP and the rest: original bytes, rendered by the page
-    headers.set("Content-Type", RAW_TYPES[ext] || file.mime || "application/octet-stream");
-    headers.set("Content-Length", String(buffer.length));
-    return new NextResponse(buffer, { status: 200, headers });
+    headers.set("Content-Type", "text/html; charset=utf-8");
+    return new NextResponse(new Blob([styledHtml]).stream(), { status: 200, headers });
   } catch (err: unknown) {
     return NextResponse.json(
       { error: (err instanceof Error && err.message) || "Gagal memuat pratinjau" },

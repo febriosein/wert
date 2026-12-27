@@ -60,7 +60,10 @@ export const config = {
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
+     * - vendor (engine files, cached forever: see next.config.ts)
+     * - images in /public (page names never contain a dot, so no user page ends like this)
+     * Matching them here would mark them no-store and make every visit download them again.
      */
-    "/((?!_next/static|_next/image|favicon.ico).*)",
+    "/((?!_next/static|_next/image|favicon.ico|vendor/|.*\\.(?:png|svg|ico|webp)$).*)",
   ],
 };

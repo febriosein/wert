@@ -2,10 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
+import { openPdfjs } from "@/lib/pdfjs";
 import { cn } from "@/lib/utils";
-
-/** Runtime assets copied from pdfjs-dist by scripts/copy-pdfjs-assets.mjs. */
-const ASSETS = "/pdfjs/";
 
 export class PreviewHttpError extends Error {
   constructor(public status: number) {
@@ -18,19 +16,7 @@ export async function loadPdf(url: string): Promise<PDFDocumentProxy> {
   // Fetch ourselves: one request (no Range round-trips) and real HTTP status codes for errors.
   const res = await fetch(url, { credentials: "same-origin" });
   if (!res.ok) throw new PreviewHttpError(res.status);
-  const data = new Uint8Array(await res.arrayBuffer());
-
-  const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = `${ASSETS}pdf.worker.min.mjs`;
-  // pdf.js 6 never evaluates font code, so there is no isEvalSupported switch to turn off.
-  return pdfjs.getDocument({
-    data,
-    standardFontDataUrl: `${ASSETS}standard_fonts/`,
-    cMapUrl: `${ASSETS}cmaps/`,
-    cMapPacked: true,
-    wasmUrl: `${ASSETS}wasm/`,
-    iccUrl: `${ASSETS}iccs/`,
-  }).promise;
+  return openPdfjs(new Uint8Array(await res.arrayBuffer()));
 }
 
 interface PageSize {
@@ -223,7 +209,7 @@ export async function pdfToPrintableHtml(doc: PDFDocumentProxy): Promise<{ html:
     const canvas = document.createElement("canvas");
     canvas.width = Math.floor(viewport.width);
     canvas.height = Math.floor(viewport.height);
-    await page.render({ canvas, viewport }).promise;
+    await page.render({ canvas, viewport, intent: "print" }).promise;
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
     canvas.width = 0;
     canvas.height = 0;

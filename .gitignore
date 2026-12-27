@@ -37,8 +37,8 @@ yarn-error.log*
 # vercel
 .vercel
 
-# pdf.js runtime assets, copied from node_modules by scripts/copy-pdfjs-assets.mjs
-/public/pdfjs/
+# Engine files (pdf.js, qpdf), copied from node_modules by scripts/copy-vendor-assets.mjs
+/public/vendor/
 
 # typescript
 *.tsbuildinfo
